@@ -13,7 +13,7 @@ import { podeAlterarStatus } from '../auth/permissions';
 import { useOptionSearch } from '../../hooks/useOptionSearch';
 
 const schema = z.object({
-  clienteId: z.coerce.number().int().positive('Selecione o cliente.'),
+  clienteId: z.coerce.number<number>().int().positive('Selecione o cliente.'),
   placa: z.string().trim().min(5, 'Placa inválida.').max(10),
   marca: z.string().trim().min(1, 'Informe a marca.'),
   modelo: z.string().trim().min(1, 'Informe o modelo.'),

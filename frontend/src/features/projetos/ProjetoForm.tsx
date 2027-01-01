@@ -12,10 +12,10 @@ import type { ProjetoFormValues } from './projetos.types';
 import { useOptionSearch } from '../../hooks/useOptionSearch';
 
 const schema = z.object({
-  clienteId: z.coerce.number().int().positive('Selecione o cliente.'),
-  veiculoId: z.coerce.number().int().positive('Selecione o veículo.'),
+  clienteId: z.coerce.number<number>().int().positive('Selecione o cliente.'),
+  veiculoId: z.coerce.number<number>().int().positive('Selecione o veículo.'),
   descricao: z.string().trim().optional(),
-  valorOrcado: z.coerce.number().min(0),
+  valorOrcado: z.coerce.number<number>().min(0),
 });
 
 type FormValues = z.infer<typeof schema>;

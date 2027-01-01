@@ -18,10 +18,10 @@ const schema = z.object({
   codigo: z.string().trim().min(1, 'Informe o código.'),
   nome: z.string().trim().min(2, 'Informe o nome.'),
   descricao: z.string().trim().optional(),
-  categoriaId: z.coerce.number().int().positive('Selecione a categoria.'),
+  categoriaId: z.coerce.number<number>().int().positive('Selecione a categoria.'),
   unidadeMedida: z.string().trim().min(1, 'Selecione a unidade de medida.'),
-  valorUnitario: z.coerce.number().min(0, 'Valor inválido.'),
-  estoqueInicial: z.coerce.number().min(0, 'Estoque inválido.'),
+  valorUnitario: z.coerce.number<number>().min(0, 'Valor inválido.'),
+  estoqueInicial: z.coerce.number<number>().min(0, 'Estoque inválido.'),
   ativo: z.boolean(),
 });
 type FormValues = z.infer<typeof schema>;

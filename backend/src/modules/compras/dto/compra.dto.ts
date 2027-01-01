@@ -1,5 +1,6 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
+import { dataSchema } from '../../../common/dto/data.dto';
 
 export const compraItemSchema = z.object({
   produtoId: z.coerce.number().int().positive(),
@@ -9,7 +10,7 @@ export const compraItemSchema = z.object({
 
 export const createCompraSchema = z.object({
   fornecedorId: z.coerce.number().int().positive(),
-  dataCompra: z.coerce.date().optional(),
+  dataCompra: dataSchema.optional(),
   observacoes: z.string().trim().max(2000).optional().nullable(),
   itens: z.array(compraItemSchema).min(1, 'Informe ao menos um item.'),
 });
@@ -17,7 +18,7 @@ export class CreateCompraDto extends createZodDto(createCompraSchema) {}
 export type CreateCompraInput = z.infer<typeof createCompraSchema>;
 
 export const pagarCompraSchema = z.object({
-  dataPagamento: z.coerce.date().optional(),
+  dataPagamento: dataSchema.optional(),
 });
 export class PagarCompraDto extends createZodDto(pagarCompraSchema) {}
 export type PagarCompraInput = z.infer<typeof pagarCompraSchema>;
