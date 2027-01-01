@@ -1,6 +1,6 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { spawn } = require('node:child_process');
+const { execFileSync, spawn } = require('node:child_process');
 const net = require('node:net');
 const path = require('node:path');
 const bcrypt = require('bcryptjs');
@@ -303,7 +303,7 @@ test('fluxo HTTP com API compilada e MySQL real', { timeout: 120000 }, async (t)
       method, body: JSON.stringify(body), headers: { Authorization: `Bearer ${accessToken}` },
     });
     const ate = async (condicao) => {
-      for (let i = 0; i < 100; i++) {
+      for (let i = 0; i < 150; i++) {
         const valor = await condicao();
         if (valor) return valor;
         await new Promise((resolve) => setTimeout(resolve, 200));
@@ -423,6 +423,24 @@ test('fluxo HTTP com API compilada e MySQL real', { timeout: 120000 }, async (t)
     // Cada entrega chegou uma vez; o reenvio repete o ID, e o receptor percebe.
     assert.equal(saida.match(/RECEBIDO:/g).length, 2);
     assert.equal(saida.match(/REPETIDO:/g).length, 1);
+
+    // Sem memória, o RabbitMQ para de aceitar mensagens sem cair: o worker espera e retoma.
+    const memoria = (limite) => execFileSync('docker', [
+      'exec', 'bl_rabbitmq', 'rabbitmqctl', '-q', 'set_vm_memory_high_watermark', 'absolute', limite,
+    ]);
+    const reenviar = async () => {
+      await prisma.webhookEntrega.update({ where: { id: parada.id }, data: { status: 'FALHOU' } });
+      assert.equal((await call('POST', `/webhooks/entregas/${parada.id}/reenviar`)).status, 204);
+    };
+    memoria('1MB');
+    t.after(() => memoria('192MB'));
+    await reenviar();
+    await ate(() => saida.includes('RabbitMQ sem memória ou disco'));
+    await reenviar();
+    await new Promise((resolve) => setTimeout(resolve, 6000));
+    assert.equal((await ultima()).status, 'PENDENTE');
+    memoria('192MB');
+    await ate(async () => (await ultima()).status === 'ENTREGUE');
     await parar(comFila);
   });
   await t.test('o último administrador ativo não sai, nem em pedidos simultâneos', async () => {
