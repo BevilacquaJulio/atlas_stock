@@ -48,6 +48,35 @@ services:
     mem_limit: 512m
     cpus: 0.75
 
+  # ───────────────────── Worker (entrega de webhooks) ─────────────────
+  # Mesma imagem da API, sem porta nem rota no Traefik.
+  worker:
+    image: ghcr.io/bevilacquajulio/atlas_stock/api:${IMAGE_TAG:?IMAGE_TAG não definida}
+    container_name: bl_atlas_stock-worker
+    restart: unless-stopped
+    command: ["node", "dist/src/worker.js"]
+    env_file: .env.production
+    volumes:
+      - ./secrets/mysql-ca.pem:/run/secrets/mysql-ca.pem:ro
+    # O worker renova este arquivo a cada ciclo; parado há mais de 1 min = travado ou sem banco.
+    healthcheck:
+      test: ["CMD", "node", "-e", "process.exit(Date.now()-require('fs').statSync('/tmp/atlas-worker').mtimeMs<60000?0:1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    networks:
+      - mysql_shared
+      # Saída para a internet sem entrar na rede do Traefik.
+      - default
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    mem_limit: 256m
+    cpus: 0.25
+
   # ─────────────────────── Frontend (React/Vite) ──────────────────────
   web:
     image: ghcr.io/bevilacquajulio/atlas_stock/web:${IMAGE_TAG:?IMAGE_TAG não definida}

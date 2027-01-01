@@ -26,6 +26,8 @@ const makeTx = (count: number) => ({
   despesa: {
     updateMany: vi.fn(() => Promise.resolve({ count: 1 })),
   },
+  webhookDestino: { findMany: vi.fn(() => Promise.resolve([{ id: 5 }])) },
+  webhookEvento: { create: vi.fn(() => Promise.resolve({})) },
 });
 
 describe('ComprasService — transições atômicas', () => {
@@ -64,6 +66,7 @@ describe('ComprasService — transições atômicas', () => {
       BadRequestException,
     );
     expect(movimentacoesRepo.registrar).not.toHaveBeenCalled();
+    expect(tx.webhookEvento.create).not.toHaveBeenCalled();
   });
 
   it('confirmar: transição condicional PAGO -> CONFIRMADA e uma entrada por item', async () => {
@@ -77,6 +80,13 @@ describe('ComprasService — transições atômicas', () => {
       data: { status: 'CONFIRMADA' },
     });
     expect(movimentacoesRepo.registrar).toHaveBeenCalledTimes(1);
+    expect(tx.webhookEvento.create).toHaveBeenCalledWith({
+      data: {
+        tipo: 'compra.confirmada',
+        dados: { compraId: 1 },
+        entregas: { create: [{ destinoId: 5 }] },
+      },
+    });
   });
 
   it('desconfirmar: perdeu a corrida não lança saída no estoque', async () => {

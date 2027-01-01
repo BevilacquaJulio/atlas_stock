@@ -17,6 +17,7 @@ import {
   IconClose,
   IconSwap,
   IconTag,
+  IconShare,
   IconTruck,
   IconUsers,
 } from '../components/icons';
@@ -50,6 +51,7 @@ const cadastrosNav: NavItem[] = [
 
 const administracaoNav: NavItem[] = [
   { to: '/usuarios', label: 'Usuários', Icon: IconUsers },
+  { to: '/webhooks', label: 'Webhooks', Icon: IconShare },
 ];
 
 export function AppLayout() {

@@ -119,7 +119,7 @@ export class ProjetosService {
         ? new Date()
         : undefined;
 
-    return this.repo.updateStatus(id, {
+    const atualizado = await this.repo.updateStatus(id, {
       status: input.status,
       statusAnterior: projeto.status,
       observacao: input.observacao ?? null,
@@ -127,6 +127,12 @@ export class ProjetosService {
       dataInicio,
       dataConclusao,
     });
+    if (!atualizado) {
+      throw new BadRequestException(
+        'O status do projeto foi alterado por outra operação. Atualize e tente novamente.',
+      );
+    }
+    return atualizado;
   }
 
   async remove(id: number) {

@@ -439,3 +439,57 @@ model ConfigSistema {
 
   @@map("config_sistema")
 }
+
+// ─────────────────────────────── Webhooks ────────────────────────────
+
+enum WebhookEntregaStatus {
+  PENDENTE
+  ENTREGUE
+  FALHOU
+}
+
+model WebhookDestino {
+  id             Int      @id @default(autoincrement())
+  url            String   @db.VarChar(500)
+  segredoCifrado String   @map("segredo_cifrado") @db.VarChar(255)
+  ativo          Boolean  @default(true)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  entregas WebhookEntrega[]
+
+  @@map("webhook_destinos")
+}
+
+// Gravado na mesma transação da operação: se ela for desfeita, o evento some junto.
+// shortcut: o histórico não é apagado; criar uma limpeza se a tabela ficar grande.
+model WebhookEvento {
+  id        String   @id @default(uuid()) @db.Char(36)
+  tipo      String   @db.VarChar(60)
+  dados     Json
+  createdAt DateTime @default(now()) @map("created_at")
+
+  entregas WebhookEntrega[]
+
+  @@map("webhook_eventos")
+}
+
+model WebhookEntrega {
+  id                 Int                  @id @default(autoincrement())
+  eventoId           String               @map("evento_id") @db.Char(36)
+  destinoId          Int                  @map("destino_id")
+  status             WebhookEntregaStatus @default(PENDENTE)
+  tentativas         Int                  @default(0)
+  proximaTentativaEm DateTime             @default(now()) @map("proxima_tentativa_em")
+  erro               String?              @db.VarChar(200)
+  entregueEm         DateTime?            @map("entregue_em")
+  createdAt          DateTime             @default(now()) @map("created_at")
+
+  evento  WebhookEvento  @relation(fields: [eventoId], references: [id])
+  destino WebhookDestino @relation(fields: [destinoId], references: [id])
+
+  @@unique([eventoId, destinoId])
+  @@index([destinoId])
+  @@index([status, proximaTentativaEm])
+  @@map("webhook_entregas")
+}

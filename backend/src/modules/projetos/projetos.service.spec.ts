@@ -103,6 +103,14 @@ describe('ProjetosService', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
+  it('perder a corrida pela mudança de status vira 400', async () => {
+    projetosRepo.findById.mockResolvedValue({ id: 1, status: 'AGUARDANDO' });
+    projetosRepo.updateStatus.mockResolvedValue(null);
+    await expect(
+      service.alterarStatus(1, { status: 'EM_ANDAMENTO' }, 1),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
   it('consumo sem estoque suficiente vira 400 (não 500)', async () => {
     const movimentacoesRepo = makeMovimentacoesRepo();
     movimentacoesRepo.registrar.mockRejectedValue(
