@@ -110,7 +110,7 @@ export class ProdutosService {
     const refs = await this.repo.countReferences(id);
     if (refs > 0) {
       throw new BadRequestException(
-        `Produto vinculado a ${refs} movimentação(ões). Use a exclusão lógica.`,
+        `Produto vinculado a ${refs} movimentação(ões) ou compra(s). Use a exclusão lógica.`,
       );
     }
     await this.repo.delete(id);

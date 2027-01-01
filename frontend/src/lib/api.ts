@@ -36,8 +36,35 @@ interface RetriableConfig extends AxiosRequestConfig {
 
 let refreshingPromise: Promise<string> | null = null;
 
-/** Renova access token usando o refresh token persistido. */
-export async function refreshAccessToken(): Promise<string> {
+/**
+ * Renova access token usando o refresh token persistido. Cada refresh token vale
+ * uma vez só, então a aba renova uma vez por vez e as abas esperam umas às outras.
+ */
+export function refreshAccessToken(): Promise<string> {
+  refreshingPromise ??= renovarComTrava().finally(() => {
+    refreshingPromise = null;
+  });
+  return refreshingPromise;
+}
+
+async function renovarComTrava(): Promise<string> {
+  // Web Locks só existe em HTTPS ou localhost; sem ele, vale a trava da aba.
+  return navigator.locks
+    ? navigator.locks.request('g5.refresh', renovarTokens)
+    : renovarTokens();
+}
+
+/**
+ * A API recusou a sessão (ou não há sessão salva). Rede fora, 429 e 5xx são
+ * temporários e não devem deslogar ninguém.
+ */
+export function isSessaoRecusada(error: unknown): boolean {
+  if (!(error instanceof AxiosError)) return true;
+  return error.response?.status === 401 || error.response?.status === 400;
+}
+
+async function renovarTokens(): Promise<string> {
+  // Lido aqui, já com a trava: outra aba pode ter acabado de trocar o token.
   const refreshToken = tokenStore.getRefresh();
   if (!refreshToken) throw new Error('Sem refresh token.');
 
@@ -45,7 +72,12 @@ export async function refreshAccessToken(): Promise<string> {
   const { data } = await axios.post<{
     accessToken: string;
     refreshToken: string;
-  }>(`${baseURL}/auth/refresh`, { refreshToken });
+  }>(
+    `${baseURL}/auth/refresh`,
+    { refreshToken },
+    // Uma renovação pendurada seguraria todas as abas.
+    { timeout: 15_000 },
+  );
 
   tokenStore.setAccess(data.accessToken);
   tokenStore.setRefresh(data.refreshToken);
@@ -78,15 +110,14 @@ api.interceptors.response.use(
     ) {
       original._retry = true;
       try {
-        refreshingPromise = refreshingPromise ?? refreshAccessToken();
-        const newToken = await refreshingPromise;
-        refreshingPromise = null;
+        const newToken = await refreshAccessToken();
         original.headers.Authorization = `Bearer ${newToken}`;
         return api(original);
-      } catch {
-        refreshingPromise = null;
-        tokenStore.clear();
-        window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+      } catch (refreshError) {
+        if (isSessaoRecusada(refreshError)) {
+          tokenStore.clear();
+          window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+        }
       }
     }
     return Promise.reject(error);
