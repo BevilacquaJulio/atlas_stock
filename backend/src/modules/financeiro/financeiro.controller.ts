@@ -9,6 +9,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { FinanceiroService } from './financeiro.service';
 import {
   CreateCategoriaDespesaDto,
@@ -36,6 +37,7 @@ export class FinanceiroController {
     return this.service.statusDesbloqueio(user);
   }
 
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post('desbloquear')
   desbloquear(
     @Body() dto: DesbloquearDto,

@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 const bcrypt = require('bcryptjs');
+const { JwtService } = require('@nestjs/jwt');
 
 // A suite cria dados: recusa qualquer banco que não seja o banco descartável da CI.
 assert.equal(process.env.NODE_ENV, 'test');
@@ -99,5 +100,38 @@ test('fluxo HTTP com API compilada e MySQL real', { timeout: 30000 }, async (t) 
     assert.equal(response.status, 200);
     assert.equal((await response.json()).nome, marker);
     assert.ok(await prisma.categoria.findUnique({ where: { id: categoryId } }));
+  });
+  await t.test('token de desbloqueio do financeiro não autentica', async () => {
+    const token = new JwtService().sign(
+      { purpose: 'financeiro_unlock', sub: userId },
+      { secret: process.env.JWT_ACCESS_SECRET },
+    );
+    const response = await request('/auth/me', { headers: { Authorization: `Bearer ${token}` } });
+    assert.equal(response.status, 401);
+  });
+  await t.test('reuso de refresh já trocado derruba a sessão derivada', async () => {
+    const post = (route, body) => request(route, { method: 'POST', body: JSON.stringify(body) });
+    const login = await (await post('/auth/login', { email, senha: password })).json();
+    const renewed = await post('/auth/refresh', { refreshToken: login.refreshToken });
+    assert.equal(renewed.status, 200);
+    const { refreshToken } = await renewed.json();
+    // Fora da tolerância para repetições imediatas.
+    await prisma.refreshToken.updateMany({
+      where: { usuarioId: userId, revokedAt: { not: null } },
+      data: { revokedAt: new Date(Date.now() - 5 * 60_000) },
+    });
+    assert.equal((await post('/auth/refresh', { refreshToken: login.refreshToken })).status, 401);
+    assert.equal((await post('/auth/refresh', { refreshToken })).status, 401);
+  });
+  await t.test('limite de login conta por IP de origem', async () => {
+    const attempt = (ip) => request('/auth/login', {
+      method: 'POST', headers: { 'X-Forwarded-For': ip },
+      body: JSON.stringify({ email, senha: 'incorrect' }),
+    });
+    for (let i = 0; i < 10; i++) assert.equal((await attempt('203.0.113.10')).status, 401);
+    const blocked = await attempt('203.0.113.10');
+    assert.equal(blocked.status, 429);
+    assert.match((await blocked.json()).error.message, /Muitas tentativas/);
+    assert.equal((await attempt('203.0.113.11')).status, 401);
   });
 });
