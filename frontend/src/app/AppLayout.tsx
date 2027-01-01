@@ -48,6 +48,10 @@ const cadastrosNav: NavItem[] = [
   { to: '/cadastros/veiculos', label: 'Veículos', Icon: IconCar },
 ];
 
+const administracaoNav: NavItem[] = [
+  { to: '/usuarios', label: 'Usuários', Icon: IconUsers },
+];
+
 export function AppLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -231,6 +235,7 @@ function SidebarContent({
   scope: string;
   onNavigate?: () => void;
 }) {
+  const { user } = useAuth();
   return (
     <nav className="obsidian-scroll flex flex-1 flex-col gap-1 overflow-y-auto px-3 pt-3 pb-12">
       <NavGroup
@@ -254,6 +259,15 @@ function SidebarContent({
         scope={scope}
         onNavigate={onNavigate}
       />
+      {user?.cargo === 'ADMINISTRADOR' && (
+        <NavGroup
+          title="Administração"
+          items={administracaoNav}
+          activePath={activePath}
+          scope={scope}
+          onNavigate={onNavigate}
+        />
+      )}
     </nav>
   );
 }

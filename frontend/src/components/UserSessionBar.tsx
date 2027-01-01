@@ -1,12 +1,6 @@
 import { motion } from 'framer-motion';
 import { IconLogout } from './icons';
-import type { Cargo } from '../features/auth/auth.types';
-
-const CARGO_LABEL: Record<Cargo, string> = {
-  ADMINISTRADOR: 'Administrador',
-  GERENTE: 'Gerente',
-  OPERADOR: 'Operador',
-};
+import { CARGO_LABEL, type Cargo } from '../features/auth/auth.types';
 
 function getInitials(nome: string): string {
   const parts = nome.trim().split(/\s+/).filter(Boolean);

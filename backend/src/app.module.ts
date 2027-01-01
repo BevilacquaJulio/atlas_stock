@@ -11,6 +11,7 @@ import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { AuthModule } from './modules/auth/auth.module';
+import { UsuariosModule } from './modules/usuarios/usuarios.module';
 import { HealthModule } from './modules/health/health.module';
 import { CategoriasModule } from './modules/categorias/categorias.module';
 import { ProdutosModule } from './modules/produtos/produtos.module';
@@ -51,6 +52,7 @@ import { LOG_REDACT_PATHS } from './config/log-redact';
     }),
     PrismaModule,
     AuthModule,
+    UsuariosModule,
     HealthModule,
     CategoriasModule,
     ProdutosModule,

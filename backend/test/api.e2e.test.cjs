@@ -58,7 +58,7 @@ after(async () => {
     await stopped;
   }
   if (categoryId) await prisma.categoria.deleteMany({ where: { id: categoryId } });
-  if (userId) await prisma.usuario.deleteMany({ where: { id: userId } });
+  await prisma.usuario.deleteMany({ where: { email: { contains: marker } } });
   await prisma.$disconnect();
 });
 
@@ -122,6 +122,54 @@ test('fluxo HTTP com API compilada e MySQL real', { timeout: 30000 }, async (t) 
     });
     assert.equal((await post('/auth/refresh', { refreshToken: login.refreshToken })).status, 401);
     assert.equal((await post('/auth/refresh', { refreshToken })).status, 401);
+  });
+  await t.test('administrador gerencia usuários e a mudança vale na hora', async () => {
+    const call = (method, route, token, body) => request(route, {
+      method, body: body && JSON.stringify(body),
+      // IP próprio: não gasta o limite de login dos outros testes.
+      headers: { 'X-Forwarded-For': '203.0.113.20', ...(token && { Authorization: `Bearer ${token}` }) },
+    });
+    const admin = accessToken;
+    const operador = { email: `op-${email}`, senha: 'senha-do-operador' };
+    const created = await call('POST', '/usuarios', admin, { nome: 'CI Operador', ...operador });
+    assert.equal(created.status, 201);
+    const { id, cargo } = await created.json();
+    assert.equal(cargo, 'OPERADOR');
+    const login = async (senha) => call('POST', '/auth/login', null, { email: operador.email, senha });
+    let sessao = await (await login(operador.senha)).json();
+
+    for (const acao of ['pagar', 'estornar-pagamento', 'cancelar']) {
+      assert.equal((await call('PATCH', `/compras/0/${acao}`, sessao.accessToken, {})).status, 403);
+      assert.equal((await call('PATCH', `/compras/0/${acao}`, admin, {})).status, 404);
+    }
+    assert.equal((await call('GET', '/usuarios', sessao.accessToken)).status, 403);
+    const dashboard = async () => (await (await call('GET', '/dashboard', sessao.accessToken)).json()).contagens;
+    assert.equal((await dashboard()).despesasAPagar, undefined);
+
+    // O token já emitido passa a valer com o cargo novo; a sessão salva cai.
+    assert.equal((await call('PATCH', `/usuarios/${id}`, admin, { cargo: 'GERENTE' })).status, 200);
+    assert.ok((await dashboard()).despesasAPagar);
+    assert.equal((await call('POST', '/auth/refresh', null, { refreshToken: sessao.refreshToken })).status, 401);
+
+    assert.equal((await call('PATCH', `/usuarios/${id}`, admin, { senha: 'outra-senha-longa' })).status, 200);
+    assert.equal((await login(operador.senha)).status, 401);
+    sessao = await (await login('outra-senha-longa')).json();
+    assert.equal((await call('PATCH', `/usuarios/${id}`, admin, { ativo: false })).status, 200);
+    assert.equal((await call('GET', '/auth/me', sessao.accessToken)).status, 401);
+    assert.equal((await login('outra-senha-longa')).status, 401);
+  });
+  await t.test('o último administrador ativo não sai, nem em pedidos simultâneos', async () => {
+    const outro = await prisma.usuario.create({ data: {
+      nome: 'CI Admin 2', email: `admin2-${email}`, senha: 'x', cargo: 'ADMINISTRADOR',
+    } });
+    const desativar = (id) => request(`/usuarios/${id}`, {
+      method: 'PATCH', headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ ativo: false }),
+    });
+    const respostas = await Promise.all([desativar(userId), desativar(outro.id)]);
+    const ativos = await prisma.usuario.count({ where: { cargo: 'ADMINISTRADOR', ativo: true } });
+    assert.equal(ativos, 1);
+    assert.equal(respostas.filter((r) => r.status === 200).length, 1);
   });
   await t.test('limite de login conta por IP de origem', async () => {
     const attempt = (ip) => request('/auth/login', {

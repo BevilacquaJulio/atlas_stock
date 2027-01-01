@@ -55,13 +55,8 @@ export const SwitchField = forwardRef<HTMLInputElement, SwitchFieldProps>(
       if (node && node.checked !== checked) setChecked(node.checked);
     });
 
-    const toggle = () => {
-      const node = inputRef.current;
-      if (!node || disabled) return;
-      node.checked = !node.checked;
-      node.dispatchEvent(new Event('change', { bubbles: true }));
-      setChecked(node.checked);
-    };
+    // O React só chama onChange de checkbox no `click`, nunca no `change`.
+    const toggle = () => inputRef.current?.click();
 
     return (
       <div

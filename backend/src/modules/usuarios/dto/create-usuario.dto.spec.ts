@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createUsuarioSchema } from './create-usuario.dto';
+import { createUsuarioSchema, updateUsuarioSchema } from './create-usuario.dto';
 
 describe('createUsuarioSchema', () => {
   const valida = (senha: string) =>
@@ -9,5 +9,17 @@ describe('createUsuarioSchema', () => {
   it('exige senha com pelo menos 12 caracteres', () => {
     expect(valida('a'.repeat(11))).toBe(false);
     expect(valida('a'.repeat(12))).toBe(true);
+  });
+});
+
+describe('updateUsuarioSchema', () => {
+  it('não inventa cargo e recusa alteração vazia ou senha curta', () => {
+    expect(updateUsuarioSchema.parse({ ativo: false })).toEqual({
+      ativo: false,
+    });
+    expect(updateUsuarioSchema.safeParse({}).success).toBe(false);
+    expect(updateUsuarioSchema.safeParse({ senha: 'curta' }).success).toBe(
+      false,
+    );
   });
 });

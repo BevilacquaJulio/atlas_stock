@@ -15,6 +15,7 @@ import {
   CreateCompraDto,
   PagarCompraDto,
 } from './dto/compra.dto';
+import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user';
 
@@ -43,6 +44,7 @@ export class ComprasController {
   }
 
   @Patch(':id/pagar')
+  @Roles('ADMINISTRADOR', 'GERENTE')
   pagar(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: PagarCompraDto,
@@ -68,11 +70,13 @@ export class ComprasController {
   }
 
   @Patch(':id/estornar-pagamento')
+  @Roles('ADMINISTRADOR', 'GERENTE')
   estornarPagamento(@Param('id', ParseIntPipe) id: number) {
     return this.service.estornarPagamento(id);
   }
 
   @Patch(':id/cancelar')
+  @Roles('ADMINISTRADOR', 'GERENTE')
   cancelar(@Param('id', ParseIntPipe) id: number) {
     return this.service.cancelar(id);
   }
