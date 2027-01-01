@@ -97,6 +97,17 @@ jobs:
           fi
           exit "$code"
 
+      # O mesmo gancho que roda antes das migrations na VPS, e a prova de que o arquivo dele restaura.
+      - name: Backup e ensaio de restauração
+        working-directory: deploy
+        env:
+          MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+        run: |
+          projeto="$(mktemp -d)"
+          printf 'DB_NAME=%s\nDB_USER=root\nDB_PASSWORD=ci-root\nMYSQL_CONTAINER=%s\n' "$MYSQL_DATABASE" "$MYSQL_CONTAINER" > "$projeto/.env.backup"
+          bash hooks/pre-migrate.sh "$projeto" "$GITHUB_SHA"
+          bash ensaiar-restauracao.sh "$projeto"/backups/*.sql.gz
+
       - name: Testes
         run: npm test
 
