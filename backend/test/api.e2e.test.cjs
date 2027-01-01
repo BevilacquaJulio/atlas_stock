@@ -31,6 +31,14 @@ async function request(route, options = {}) {
   });
 }
 
+function call(method, route, token, body, headers) {
+  return request(route, {
+    method, body: body && JSON.stringify(body),
+    // IP próprio: não gasta o limite de login dos outros testes.
+    headers: { 'X-Forwarded-For': '203.0.113.20', ...(token && { Authorization: `Bearer ${token}` }), ...headers },
+  });
+}
+
 before(async () => {
   await prisma.$connect();
   const user = await prisma.usuario.create({ data: {
@@ -125,11 +133,6 @@ test('fluxo HTTP com API compilada e MySQL real', { timeout: 120000 }, async (t)
     assert.equal((await post('/auth/refresh', { refreshToken })).status, 401);
   });
   await t.test('administrador gerencia usuários e a mudança vale na hora', async () => {
-    const call = (method, route, token, body) => request(route, {
-      method, body: body && JSON.stringify(body),
-      // IP próprio: não gasta o limite de login dos outros testes.
-      headers: { 'X-Forwarded-For': '203.0.113.20', ...(token && { Authorization: `Bearer ${token}` }) },
-    });
     const admin = accessToken;
     const operador = { email: `op-${email}`, senha: 'senha-do-operador' };
     const created = await call('POST', '/usuarios', admin, { nome: 'CI Operador', ...operador });
@@ -158,6 +161,142 @@ test('fluxo HTTP com API compilada e MySQL real', { timeout: 120000 }, async (t)
     assert.equal((await call('PATCH', `/usuarios/${id}`, admin, { ativo: false })).status, 200);
     assert.equal((await call('GET', '/auth/me', sessao.accessToken)).status, 401);
     assert.equal((await login('outra-senha-longa')).status, 401);
+  });
+  await t.test('da compra ao estoque, projeto e financeiro, respeitando os cargos', async (t) => {
+    const entrar = async (cargo) => {
+      const login = { email: `${cargo.toLowerCase()}-${email}`, senha: password };
+      await prisma.usuario.create({
+        data: { nome: cargo, email: login.email, senha: await bcrypt.hash(password, 10), cargo },
+      });
+      return (await (await call('POST', '/auth/login', null, login)).json()).accessToken;
+    };
+    const operador = await entrar('OPERADOR');
+    const gerente = await entrar('GERENTE');
+    const ok = async (token, method, route, body) => {
+      const response = await call(method, route, token, body);
+      const texto = await response.text();
+      assert.ok(response.ok, `${method} ${route}: ${response.status} ${texto}`);
+      return texto && JSON.parse(texto);
+    };
+    const status = async (...args) => (await call(...args)).status;
+    t.after(async () => {
+      await prisma.receita.deleteMany({ where: { descricao: marker } });
+      await prisma.compra.deleteMany({ where: { fornecedor: { nomeRazaoSocial: marker } } });
+      await prisma.projeto.deleteMany({ where: { cliente: { nomeCompleto: marker } } });
+      await prisma.produto.deleteMany({ where: { codigo: { startsWith: marker } } });
+      await prisma.fornecedor.deleteMany({ where: { nomeRazaoSocial: marker } });
+      await prisma.cliente.deleteMany({ where: { nomeCompleto: marker } });
+    });
+
+    const fornecedor = await ok(operador, 'POST', '/fornecedores', {
+      nomeRazaoSocial: marker, cpfCnpj: '52998224725',
+    });
+    const produto = (letra) => ok(operador, 'POST', '/produtos', {
+      codigo: `${marker}-${letra}`, nome: `Produto ${letra}`, categoriaId: categoryId, unidadeMedida: 'UN',
+    });
+    const a = await produto('A');
+    const b = await produto('B');
+    const saldo = async ({ id }) => {
+      const { quantidadeEstoque, custoMedio } = await ok(operador, 'GET', `/produtos/${id}`);
+      return [Number(quantidadeEstoque), Number(custoMedio)];
+    };
+    const comprar = (...itens) => ok(operador, 'POST', '/compras', {
+      fornecedorId: fornecedor.id,
+      itens: itens.map(([{ id }, quantidade, valorUnitario]) => ({ produtoId: id, quantidade, valorUnitario })),
+    });
+
+    // Operador registra e recebe; só o gerente paga. O estoque só muda no recebimento.
+    const primeira = await comprar([a, 10, 5], [b, 1, 100]);
+    assert.equal(Number(primeira.valorTotal), 150);
+    assert.equal(await status('PATCH', `/compras/${primeira.id}/confirmar`, operador), 400);
+    assert.equal(await status('PATCH', `/compras/${primeira.id}/pagar`, operador, {}), 403);
+    await ok(gerente, 'PATCH', `/compras/${primeira.id}/pagar`, {});
+    assert.deepEqual(await saldo(a), [0, 0]);
+    await ok(operador, 'PATCH', `/compras/${primeira.id}/confirmar`);
+    assert.deepEqual(await saldo(a), [10, 5]);
+
+    const segunda = await comprar([a, 10, 7]);
+    await ok(gerente, 'PATCH', `/compras/${segunda.id}/pagar`, {});
+    await ok(operador, 'PATCH', `/compras/${segunda.id}/confirmar`);
+    assert.deepEqual(await saldo(a), [20, 6]);
+
+    // Compras simultâneas com os mesmos itens em ordem trocada: nenhuma derruba a outra.
+    const simultaneas = [];
+    for (let i = 0; i < 6; i++) {
+      const itens = [[a, 1, 6], [b, 1, 100]];
+      const { id } = await comprar(...(i % 2 ? itens : itens.reverse()));
+      await ok(gerente, 'PATCH', `/compras/${id}/pagar`, {});
+      simultaneas.push(id);
+    }
+    for (const [acao, estoque] of [['confirmar', 26], ['desconfirmar', 20]]) {
+      await Promise.all(simultaneas.map((id) => ok(operador, 'PATCH', `/compras/${id}/${acao}`)));
+      assert.deepEqual(await saldo(a), [estoque, 6]);
+    }
+
+    // Consumo no projeto: baixa o estoque e nunca deixa negativo, nem com pedidos simultâneos.
+    const cliente = await prisma.cliente.create({
+      data: {
+        nomeCompleto: marker, cpfCnpj: '00000000000',
+        veiculos: { create: { placa: 'CI11111', marca: 'CI', modelo: 'CI' } },
+      },
+      include: { veiculos: true },
+    });
+    const projeto = await ok(operador, 'POST', '/projetos', {
+      clienteId: cliente.id, veiculoId: cliente.veiculos[0].id,
+    });
+    const consumir = () => status('POST', `/projetos/${projeto.id}/consumos`, operador, {
+      tipo: 'PRODUTO', produtoId: a.id, quantidade: 12, valorUnitario: 9,
+    });
+    assert.deepEqual((await Promise.all([consumir(), consumir()])).sort(), [201, 400]);
+    assert.deepEqual(await saldo(a), [8, 6]);
+    const { consumos } = await ok(operador, 'GET', `/projetos/${projeto.id}`);
+    assert.deepEqual(consumos.map((c) => Number(c.valorTotal)), [108]);
+
+    // O estorno de uma entrada já consumida é recusado por inteiro.
+    assert.equal(await status('PATCH', `/compras/${primeira.id}/desconfirmar`, operador), 400);
+    assert.equal((await ok(operador, 'GET', `/compras/${primeira.id}`)).status, 'CONFIRMADA');
+    assert.deepEqual(await saldo(b), [1, 100]);
+
+    // Financeiro: senha própria, e o desbloqueio não serve para outra pessoa.
+    const financeiroSenhaHash = await bcrypt.hash('senha-do-financeiro', 10);
+    await prisma.configSistema.upsert({
+      where: { id: 1 }, create: { financeiroSenhaHash }, update: { financeiroSenhaHash },
+    });
+    const despesas = `/financeiro/despesas?search=${marker}`;
+    assert.equal(await status('GET', despesas, gerente), 403);
+    assert.equal(await status('POST', '/financeiro/desbloquear', gerente, { senha: 'errada' }), 401);
+    const { token } = await ok(gerente, 'POST', '/financeiro/desbloquear', { senha: 'senha-do-financeiro' });
+    const financeiro = async (cargo, method, route, body) => call(method, route, cargo, body, {
+      'X-Financeiro-Token': token,
+    });
+    assert.equal((await financeiro(operador, 'GET', despesas)).status, 403);
+    const aberta = await comprar([a, 2, 10]);
+    const { data } = await (await financeiro(gerente, 'GET', despesas)).json();
+    assert.equal(data.length, 9);
+    const daCompra = (id) => data.find((d) => d.compraId === id);
+    assert.equal(daCompra(primeira.id).status, 'PAGO');
+    assert.equal(Number(daCompra(primeira.id).valor), 150);
+    assert.equal(daCompra(aberta.id).status, 'A_PAGAR');
+    // Despesa de compra só se paga pela compra.
+    assert.equal((await financeiro(gerente, 'PATCH', `/financeiro/despesas/${daCompra(aberta.id).id}/pagar`, {})).status, 400);
+
+    const receita = await financeiro(gerente, 'POST', '/financeiro/receitas', {
+      descricao: marker, valor: 500, clienteId: cliente.id, projetoId: projeto.id,
+    });
+    assert.equal(receita.status, 201);
+    const receber = `/financeiro/receitas/${(await receita.json()).id}/receber`;
+    assert.equal((await financeiro(gerente, 'PATCH', receber, {})).status, 200);
+    assert.equal((await financeiro(gerente, 'PATCH', receber, {})).status, 400);
+    // Cliente que não existe é erro do pedido, não da API.
+    assert.equal((await financeiro(gerente, 'POST', '/financeiro/receitas', {
+      descricao: marker, valor: 1, clienteId: 999999999,
+    })).status, 409);
+
+    // Exclusões: só quem pode, e nunca o que já tem histórico.
+    for (const route of [`/projetos/${projeto.id}`, `/produtos/${a.id}`, `/clientes/${cliente.id}`]) {
+      assert.equal(await status('DELETE', route, operador), 403);
+    }
+    assert.equal(await status('DELETE', `/produtos/${a.id}/permanente`, gerente), 403);
   });
   await t.test('mudança de status vira um webhook assinado, sem duplicar nem se perder', async (t) => {
     const call = (method, route, body) => request(route, {
