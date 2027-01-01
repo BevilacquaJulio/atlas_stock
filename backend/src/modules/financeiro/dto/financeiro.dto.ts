@@ -1,5 +1,6 @@
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
+import { dataSchema } from '../../../common/dto/data.dto';
 
 export const desbloquearSchema = z.object({
   senha: z.string().min(1),
@@ -9,7 +10,7 @@ export class DesbloquearDto extends createZodDto(desbloquearSchema) {}
 export const createDespesaSchema = z.object({
   descricao: z.string().trim().min(1).max(200),
   valor: z.coerce.number().positive(),
-  dataVencimento: z.coerce.date().optional().nullable(),
+  dataVencimento: dataSchema.optional().nullable(),
   fornecedorId: z.coerce.number().int().positive().optional().nullable(),
   categoriaDespesaId: z.coerce.number().int().positive().optional().nullable(),
   projetoId: z.coerce.number().int().positive().optional().nullable(),
@@ -22,14 +23,14 @@ export class UpdateDespesaDto extends createZodDto(updateDespesaSchema) {}
 export type UpdateDespesaInput = z.infer<typeof updateDespesaSchema>;
 
 export const pagarDespesaSchema = z.object({
-  dataPagamento: z.coerce.date().optional(),
+  dataPagamento: dataSchema.optional(),
 });
 export class PagarDespesaDto extends createZodDto(pagarDespesaSchema) {}
 
 export const createReceitaSchema = z.object({
   descricao: z.string().trim().min(1).max(200),
   valor: z.coerce.number().positive(),
-  dataVencimento: z.coerce.date().optional().nullable(),
+  dataVencimento: dataSchema.optional().nullable(),
   clienteId: z.coerce.number().int().positive().optional().nullable(),
   projetoId: z.coerce.number().int().positive().optional().nullable(),
 });
@@ -41,7 +42,7 @@ export class UpdateReceitaDto extends createZodDto(updateReceitaSchema) {}
 export type UpdateReceitaInput = z.infer<typeof updateReceitaSchema>;
 
 export const receberReceitaSchema = z.object({
-  dataRecebimento: z.coerce.date().optional(),
+  dataRecebimento: dataSchema.optional(),
 });
 export class ReceberReceitaDto extends createZodDto(receberReceitaSchema) {}
 

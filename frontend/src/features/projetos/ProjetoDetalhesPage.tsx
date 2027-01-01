@@ -63,11 +63,11 @@ const consumoSchema = z
     tipo: z.enum(['PRODUTO', 'SERVICO']),
     produtoId: z.preprocess(
       vazioParaAusente,
-      z.coerce.number().int().positive().optional(),
+      z.coerce.number<number>().int().positive().optional(),
     ),
     descricao: z.string().trim().optional(),
-    quantidade: z.coerce.number().positive(),
-    valorUnitario: z.coerce.number().min(0),
+    quantidade: z.coerce.number<number>().positive(),
+    valorUnitario: z.coerce.number<number>().min(0),
   })
   .superRefine((d, ctx) => {
     // O erro vai para o campo visível: o outro não está na tela.
@@ -117,7 +117,11 @@ export default function ProjetoDetalhesPage() {
     resolver: zodResolver(checklistSchema),
   });
 
-  const consumoForm = useForm<z.infer<typeof consumoSchema>>({
+  const consumoForm = useForm<
+    z.input<typeof consumoSchema>,
+    unknown,
+    z.output<typeof consumoSchema>
+  >({
     resolver: zodResolver(consumoSchema),
     defaultValues: { tipo: 'PRODUTO', quantidade: 1, valorUnitario: 0 },
   });

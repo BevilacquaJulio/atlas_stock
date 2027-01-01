@@ -50,14 +50,14 @@ const unlockSchema = z.object({
 
 const receitaSchema = z.object({
   descricao: z.string().trim().min(1, 'Informe a descrição.'),
-  valor: z.coerce.number().positive('Informe um valor maior que zero.'),
+  valor: z.coerce.number<number>().positive('Informe um valor maior que zero.'),
   dataVencimento: z.string().optional().transform(toApiDate),
 });
 
 const despesaSchema = receitaSchema.extend({
   categoriaDespesaId: z.preprocess(
     vazioParaAusente,
-    z.coerce.number().int().positive().optional(),
+    z.coerce.number<number>().int().positive().optional(),
   ),
 });
 
@@ -111,11 +111,19 @@ export default function FinanceiroPage() {
   const unlockForm = useForm<z.infer<typeof unlockSchema>>({
     resolver: zodResolver(unlockSchema),
   });
-  const despesaForm = useForm<z.infer<typeof despesaSchema>>({
+  const despesaForm = useForm<
+    z.input<typeof despesaSchema>,
+    unknown,
+    z.output<typeof despesaSchema>
+  >({
     resolver: zodResolver(despesaSchema),
     defaultValues: { valor: 0 },
   });
-  const receitaForm = useForm<z.infer<typeof receitaSchema>>({
+  const receitaForm = useForm<
+    z.input<typeof receitaSchema>,
+    unknown,
+    z.output<typeof receitaSchema>
+  >({
     resolver: zodResolver(receitaSchema),
     defaultValues: { valor: 0 },
   });
