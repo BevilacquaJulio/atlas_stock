@@ -9,6 +9,7 @@ import {
 import { ZodValidationException } from 'nestjs-zod';
 import type { Request, Response } from 'express';
 import type { ZodError } from 'zod';
+import { Prisma } from '../../../generated/prisma/client';
 
 interface ErrorEnvelope {
   error: {
@@ -16,6 +17,35 @@ interface ErrorEnvelope {
     message: string;
     details?: unknown;
   };
+}
+
+/** Erros do banco que são do pedido, não do servidor. */
+const ERROS_DO_BANCO: Record<string, [HttpStatus, string]> = {
+  P2000: [HttpStatus.BAD_REQUEST, 'Um dos valores é longo demais.'],
+  P2020: [HttpStatus.BAD_REQUEST, 'Um dos valores está fora do limite.'],
+  P2002: [HttpStatus.CONFLICT, 'Já existe um registro com estes dados.'],
+  P2003: [
+    HttpStatus.CONFLICT,
+    'Um registro relacionado não existe ou ainda está em uso.',
+  ],
+  P2025: [HttpStatus.NOT_FOUND, 'Registro não encontrado.'],
+  P2034: [
+    HttpStatus.CONFLICT,
+    'Outra operação alterou os mesmos dados. Tente novamente.',
+  ],
+};
+
+function erroDoBanco(
+  exception: unknown,
+): [HttpStatus, string] | undefined {
+  if (!(exception instanceof Prisma.PrismaClientKnownRequestError)) return;
+  // Consulta SQL direta (as travas FOR UPDATE) chega como P2010, com a causa no meta.
+  const meta = exception.meta as
+    | { driverAdapterError?: { cause?: { kind?: string } } }
+    | undefined;
+  const conflito =
+    meta?.driverAdapterError?.cause?.kind === 'TransactionWriteConflict';
+  return ERROS_DO_BANCO[conflito ? 'P2034' : exception.code];
 }
 
 /**
@@ -79,6 +109,15 @@ export class AllExceptionsFilter implements ExceptionFilter {
             message: Array.isArray(message) ? message.join('; ') : message,
           },
         },
+      };
+    }
+
+    const doBanco = erroDoBanco(exception);
+    if (doBanco) {
+      const [status, message] = doBanco;
+      return {
+        status,
+        body: { error: { code: this.codeFromStatus(status), message } },
       };
     }
 
