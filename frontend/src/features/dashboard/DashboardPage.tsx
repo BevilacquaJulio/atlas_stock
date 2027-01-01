@@ -162,6 +162,13 @@ export default function DashboardPage() {
                   </span>
                 </li>
               ))}
+              {contagens.produtosEstoqueBaixoTotal >
+                contagens.produtosEstoqueBaixo.length && (
+                <li className="px-4 py-3 text-sm text-[#0a0a0a]/55">
+                  Mostrando {contagens.produtosEstoqueBaixo.length} de{' '}
+                  {contagens.produtosEstoqueBaixoTotal}
+                </li>
+              )}
             </ul>
           )}
         </section>

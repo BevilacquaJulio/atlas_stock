@@ -1,8 +1,16 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { MovimentacoesRepository } from './movimentacoes.repository';
+import { registrarEvento } from '../webhooks/registrar-evento';
 import type { PrismaService } from '../../prisma/prisma.service';
 
-type ProdutoRow = { quantidadeEstoque: number; custoMedio: number };
+vi.mock('../webhooks/registrar-evento', () => ({ registrarEvento: vi.fn() }));
+
+type ProdutoRow = {
+  quantidadeEstoque: number;
+  custoMedio: number;
+  estoqueMinimo?: number;
+  ativo?: boolean;
+};
 
 const makeTx = (produto: ProdutoRow | null) => {
   const calls: string[] = [];
@@ -155,6 +163,38 @@ describe('MovimentacoesRepository.registrar', () => {
       data: { quantidadeEstoque: 10, custoMedio: 15 },
     });
   });
+
+  it.each([
+    ['cruza o mínimo', 'SAIDA', 9, 1, true, true],
+    ['chega exatamente ao mínimo', 'SAIDA', 10, 2, true, true],
+    ['continua acima', 'SAIDA', 11, 2, true, false],
+    ['já estava baixo', 'SAIDA', 8, 1, true, false],
+    ['é entrada', 'ENTRADA', 5, 1, true, false],
+    ['produto inativo', 'SAIDA', 9, 1, false, false],
+  ] as const)(
+    'aviso de estoque baixo: %s',
+    async (_caso, tipo, quantidadeEstoque, quantidade, ativo, avisa) => {
+      vi.mocked(registrarEvento).mockClear();
+      const { tx } = makeTx({
+        quantidadeEstoque,
+        custoMedio: 1,
+        estoqueMinimo: 8,
+        ativo,
+      });
+      await repo.registrar(
+        { ...estorno(quantidade, 1), tipo, estornoEntrada: false },
+        tx as never,
+      );
+      expect(registrarEvento).toHaveBeenCalledTimes(avisa ? 1 : 0);
+      if (avisa) {
+        expect(registrarEvento).toHaveBeenCalledWith(
+          tx,
+          'produto.estoque_baixo',
+          { produtoId: 1, quantidadeEstoque: 8, estoqueMinimo: 8 },
+        );
+      }
+    },
+  );
 
   it('falha com PRODUTO_NAO_ENCONTRADO quando o produto não existe', async () => {
     const { tx } = makeTx(null);

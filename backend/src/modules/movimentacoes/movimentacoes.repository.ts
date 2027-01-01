@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { Prisma } from '../../../generated/prisma/client';
+import { registrarEvento } from '../webhooks/registrar-evento';
 
 type RegistrarParams = {
   produtoId: number;
@@ -131,6 +132,20 @@ export class MovimentacoesRepository {
         custoMedio: novoCustoMedio,
       },
     });
+
+    // Só na saída que cruza o mínimo: quem já está baixo não avisa de novo.
+    const estoqueMinimo = Number(produto.estoqueMinimo);
+    if (
+      produto.ativo &&
+      estoqueAtual > estoqueMinimo &&
+      novoEstoque <= estoqueMinimo
+    ) {
+      await registrarEvento(tx, 'produto.estoque_baixo', {
+        produtoId,
+        quantidadeEstoque: novoEstoque,
+        estoqueMinimo,
+      });
+    }
 
     return movimentacao;
   }

@@ -8,6 +8,7 @@ export interface Produto {
   unidadeMedida: string;
   valorUnitario: string;
   quantidadeEstoque: string;
+  estoqueMinimo: string;
   custoMedio: string;
   escopo: 'GERAL' | 'PROJETO';
   projetoId: number | null;
@@ -24,6 +25,7 @@ export interface ProdutoFormValues {
   categoriaId: number;
   unidadeMedida: string;
   valorUnitario: number;
+  estoqueMinimo: number;
   estoqueInicial: number;
   ativo?: boolean;
 }
@@ -35,5 +37,6 @@ export interface ProdutoUpdateValues {
   categoriaId: number;
   unidadeMedida: string;
   valorUnitario: number;
+  estoqueMinimo: number;
   ativo?: boolean;
 }

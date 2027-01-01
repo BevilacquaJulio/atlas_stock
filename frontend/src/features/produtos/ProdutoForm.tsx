@@ -22,6 +22,7 @@ const schema = z.object({
   unidadeMedida: z.string().trim().min(1, 'Selecione a unidade de medida.'),
   valorUnitario: z.coerce.number<number>().min(0, 'Valor inválido.'),
   estoqueInicial: z.coerce.number<number>().min(0, 'Estoque inválido.'),
+  estoqueMinimo: z.coerce.number<number>().min(0, 'Estoque mínimo inválido.'),
   ativo: z.boolean(),
 });
 type FormValues = z.infer<typeof schema>;
@@ -63,6 +64,7 @@ export function ProdutoForm({
       unidadeMedida: initial?.unidadeMedida ?? 'UN',
       valorUnitario: initial ? Number(initial.valorUnitario) : 0,
       estoqueInicial: initial ? Number(initial.quantidadeEstoque) : 0,
+      estoqueMinimo: initial ? Number(initial.estoqueMinimo) : 5,
       ativo: initial?.ativo ?? true,
     },
   });
@@ -130,6 +132,17 @@ export function ProdutoForm({
           O estoque é alterado pelas Movimentações, não por aqui.
         </p>
       )}
+      <TextField
+        label="Estoque mínimo"
+        type="number"
+        step="0.001"
+        min="0"
+        error={errors.estoqueMinimo?.message}
+        {...register('estoqueMinimo')}
+      />
+      <p className="-mt-2 text-xs text-[#0a0a0a]/45">
+        O painel avisa quando o estoque chega a esta quantidade.
+      </p>
       <TextareaField label="Descrição" {...register('descricao')} />
       {statusEditavel && (
         <SwitchField

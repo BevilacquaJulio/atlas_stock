@@ -82,13 +82,13 @@ movimentações de estoque).
 
 ## Webhooks
 
-Mudança de status de projeto e confirmação de compra geram um evento, gravado na
-mesma transação da operação. Um processo separado (`src/worker.ts`) faz os envios,
+Mudança de status de projeto, confirmação de compra e produto que chega ao estoque
+mínimo geram um evento, gravado na mesma transação da operação. Um processo separado (`src/worker.ts`) faz os envios,
 distribuídos pelo RabbitMQ quando `RABBITMQ_URL` está definida. O MySQL guarda o
 estado e agenda as novas tentativas; a fila pode cair sem perder avisos.
 O administrador cadastra os destinos e acompanha as entregas em `/webhooks`.
 
-- **Corpo:** `{ id, tipo, criadoEm, dados }`, só com IDs e status.
+- **Corpo:** `{ id, tipo, criadoEm, dados }`, só com IDs, status e quantidades.
 - **Assinatura:** padrão [Standard Webhooks](https://www.standardwebhooks.com).
   Cabeçalhos `webhook-id`, `webhook-timestamp` e `webhook-signature`, em que a
   assinatura é `v1,` + HMAC-SHA256 em base64 de `id.timestamp.corpo`. A chave é o

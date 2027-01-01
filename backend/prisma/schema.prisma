@@ -131,6 +131,7 @@ model Produto {
   unidadeMedida     String        @map("unidade_medida") @db.VarChar(20)
   valorUnitario     Decimal       @default(0) @map("valor_unitario") @db.Decimal(12, 2)
   quantidadeEstoque Decimal       @default(0) @map("quantidade_estoque") @db.Decimal(12, 3)
+  estoqueMinimo     Decimal       @default(5) @map("estoque_minimo") @db.Decimal(12, 3)
   custoMedio        Decimal       @default(0) @map("custo_medio") @db.Decimal(12, 2)
   escopo            ProdutoEscopo @default(GERAL)
   projetoId         Int?          @map("projeto_id") // FK adicionada na fase de Projetos

@@ -40,7 +40,7 @@ export function NotificationBell() {
         type="button"
         aria-label={
           count > 0
-            ? `${count} notificação${count > 1 ? 'ões' : ''}`
+            ? `${count} ${count > 1 ? 'notificações' : 'notificação'}`
             : 'Notificações'
         }
         aria-expanded={open}

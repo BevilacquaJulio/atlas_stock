@@ -1,3 +1,4 @@
+import { formatQuantidade } from '../../lib/format';
 import { PROJETO_STATUS_LABEL, type ProjetoStatus } from '../projetos/projetos.types';
 
 export interface WebhookDestino {
@@ -23,7 +24,15 @@ type WebhookEvento =
         statusNovo: ProjetoStatus;
       };
     }
-  | { tipo: 'compra.confirmada'; dados: { compraId: number } };
+  | { tipo: 'compra.confirmada'; dados: { compraId: number } }
+  | {
+      tipo: 'produto.estoque_baixo';
+      dados: {
+        produtoId: number;
+        quantidadeEstoque: number;
+        estoqueMinimo: number;
+      };
+    };
 
 export interface WebhookEntrega {
   id: number;
@@ -40,6 +49,10 @@ export interface WebhookEntrega {
 export function descreverEvento(evento: WebhookEvento): string {
   if (evento.tipo === 'compra.confirmada') {
     return `Compra #${evento.dados.compraId} confirmada`;
+  }
+  if (evento.tipo === 'produto.estoque_baixo') {
+    const { produtoId, quantidadeEstoque } = evento.dados;
+    return `Produto #${produtoId} com estoque baixo: ${formatQuantidade(quantidadeEstoque)}`;
   }
   const { projetoId, statusAnterior, statusNovo } = evento.dados;
   return `Projeto #${projetoId}: ${PROJETO_STATUS_LABEL[statusAnterior]} → ${PROJETO_STATUS_LABEL[statusNovo]}`;
