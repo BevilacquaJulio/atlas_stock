@@ -9,7 +9,7 @@ import { assinar, decifrar } from './segredo';
 
 /** Espera depois de cada falha: 1 min, 5 min, 30 min, 2 h e 12 h. */
 const ESPERAS_MIN = [1, 5, 30, 120, 720];
-const LOTE = 20;
+export const LOTE = 20;
 /** Bem maior que o tempo limite de um envio. */
 const RESERVA_MS = 60_000;
 
@@ -25,15 +25,19 @@ export class EntregasService {
     private readonly config: ConfigService,
   ) {}
 
-  async processarPendentes(): Promise<void> {
-    const pendentes = await this.repo.findPendentes(LOTE);
-    await Promise.all(pendentes.map((entrega) => this.entregar(entrega)));
+  pendentes(): Promise<EntregaPendente[]> {
+    return this.repo.findPendentes(LOTE);
   }
 
-  private async entregar(entrega: EntregaPendente): Promise<void> {
+  async adiar(entregas: EntregaPendente[]): Promise<void> {
+    const ate = daquiA(RESERVA_MS);
+    await Promise.all(entregas.map((e) => this.repo.adiar(e, ate)));
+  }
+
+  async entregar(entrega: EntregaPendente): Promise<void> {
     if (!(await this.repo.reservar(entrega, daquiA(RESERVA_MS)))) return;
 
-    const erro = await this.tentar(entrega);
+    const erro = await this.tentar(await this.repo.findEntrega(entrega.id));
     if (!erro) {
       await this.repo.concluir(entrega.id, {
         status: 'ENTREGUE',
@@ -59,7 +63,9 @@ export class EntregasService {
   private async tentar({
     evento,
     destino,
-  }: EntregaPendente): Promise<string | null> {
+  }: Awaited<
+    ReturnType<WebhooksRepository['findEntrega']>
+  >): Promise<string | null> {
     try {
       const segredo = decifrar(
         destino.segredoCifrado,

@@ -41,7 +41,8 @@ O login demo fica desativado por padrão e não recebe credenciais no build.
 A CI roda lint sem --fix, typecheck, testes e build de ambas as aplicações.
 A API aplica todas as migrations num MySQL descartável atlas_stock_ci e compara
 o resultado com o schema. O e2e recusa banco diferente e verifica API compilada,
-login, permissões, persistência e a entrega de um webhook pelo worker. Também são construídas as
+login, permissões, persistência e a entrega de webhooks pelo worker, direto e pelo
+RabbitMQ, inclusive com a fila caindo e voltando. Também são construídas as
 três imagens e verificados YAML, pinning, Bash e proteções do deploy.
 A auditoria npm bloqueia vulnerabilidades críticas de produção; os demais alertas
 continuam visíveis. Não se usa continue-on-error para esconder falhas.
@@ -112,6 +113,7 @@ Copie manualmente os arquivos deste PR, usando seu acesso administrativo:
 |---|---|
 | deploy/deploy.sh | /home/deploy/bin/deploy-atlas-stock.sh, root:root, modo 755 |
 | deploy/compose.prod.yml | pasta do projeto/compose.yml |
+| deploy/compose.rabbitmq.yml | /home/juliobevi/htdocs/bevilabs/bl_rabbitmq/compose.yml |
 | deploy/hooks/pre-migrate.sh | pasta do projeto/hooks/pre-migrate.sh, executável |
 | deploy/.env.example | referência para pasta do projeto/.env |
 | backend/.env.example | referência para pasta do projeto/.env.production |
@@ -141,10 +143,17 @@ arquivos são sincronizadas manualmente antes do merge, com compatibilidade com
 a versão em execução. Este pipeline não modifica o toolbox.
 
 O serviço worker usa a imagem da API e só existe nela a partir da versão com
-webhooks. Publique essa versão primeiro; depois copie o compose novo e rode
-Actions → CD → Run workflow, que sobe o worker. Com o compose antigo, os avisos
-ficam pendentes no banco, sem se perder. Para voltar a uma versão anterior aos
+webhooks. Publique essa versão primeiro; depois suba o RabbitMQ, copie o compose
+novo e rode Actions → CD → Run workflow, que sobe o worker. Com o compose antigo,
+os avisos ficam pendentes no banco, sem se perder. Para voltar a uma versão anterior aos
 webhooks, retire o worker do compose antes: aquela imagem não tem o arquivo dele.
+
+O RabbitMQ é um projeto Compose à parte, sem porta publicada, e cria a rede
+bl_rabbitmq usada pelo worker. O usuário e a senha ficam em .env.rabbitmq, e o
+endereço completo em RABBITMQ_URL no .env.production (amqp://usuario:senha@bl_rabbitmq:5672).
+Sem RABBITMQ_URL, o worker entrega sem fila. Com o RabbitMQ fora do ar, a API segue
+normal e as entregas esperam no MySQL. Mensagens que o worker não consegue processar
+ficam em webhooks.entregas.falhas; a entrega continua pendente no banco e sai de novo.
 
 Mudou deploy/deploy.sh? Reinstale o executor e confirme que os hashes são iguais:
 

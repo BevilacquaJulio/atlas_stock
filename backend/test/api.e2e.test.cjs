@@ -1,6 +1,7 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
+const net = require('node:net');
 const path = require('node:path');
 const bcrypt = require('bcryptjs');
 const { JwtService } = require('@nestjs/jwt');
@@ -62,7 +63,7 @@ after(async () => {
   await prisma.$disconnect();
 });
 
-test('fluxo HTTP com API compilada e MySQL real', { timeout: 60000 }, async (t) => {
+test('fluxo HTTP com API compilada e MySQL real', { timeout: 120000 }, async (t) => {
   await t.test('health público e banco pronto', async () => {
     assert.equal((await request('/health')).status, 200);
     const response = await request('/health/ready');
@@ -215,7 +216,12 @@ test('fluxo HTTP com API compilada e MySQL real', { timeout: 60000 }, async (t) 
     const entrega = () => prisma.webhookEntrega.findUnique({ where });
 
     // Destino fora do ar: fica para depois.
-    const worker = iniciar(['backend/dist/src/worker.js']);
+    const parar = async (filho) => {
+      const parou = new Promise((resolve) => filho.once('exit', resolve));
+      filho.kill('SIGTERM');
+      assert.equal(await parou, 0);
+    };
+    const direto = iniciar(['backend/dist/src/worker.js']);
     await ate(async () => (await entrega()).erro);
     const adiada = await entrega();
     assert.equal(adiada.status, 'PENDENTE');
@@ -232,9 +238,53 @@ test('fluxo HTTP com API compilada e MySQL real', { timeout: 60000 }, async (t) 
     assert.doesNotMatch(saida, /RECUSADO/);
     assert.ok(!saida.includes(marker));
 
-    const parou = new Promise((resolve) => worker.once('exit', resolve));
-    worker.kill('SIGTERM');
-    assert.equal(await parou, 0);
+    await parar(direto);
+
+    // Com RabbitMQ, atrás de um proxy que simula a queda dele.
+    const conexoes = new Set();
+    const proxy = net.createServer((cliente) => {
+      const rabbit = net.connect(5672, process.env.RABBITMQ_HOST);
+      for (const [de, para] of [[cliente, rabbit], [rabbit, cliente]]) {
+        conexoes.add(de);
+        de.on('error', () => {}).on('close', () => para.destroy()).pipe(para);
+      }
+    });
+    const subir = () => new Promise((resolve) => proxy.listen(5673, '127.0.0.1', resolve));
+    const derrubar = () => {
+      proxy.close();
+      for (const conexao of conexoes) conexao.destroy();
+    };
+    t.after(derrubar);
+
+    // RabbitMQ fora do ar: a API responde e a entrega espera no MySQL, sem gastar tentativa.
+    const comFila = iniciar(['backend/dist/src/worker.js'], {
+      RABBITMQ_URL: 'amqp://ci:ci-rabbit@127.0.0.1:5673',
+    });
+    assert.equal((await call('PATCH', `/projetos/${projeto.id}/status`, { status: 'CONCLUIDO' })).status, 200);
+    await ate(() => saida.includes('ECONNREFUSED 127.0.0.1:5673'));
+    const ultima = () => prisma.webhookEntrega.findFirst({ where: { destinoId }, orderBy: { id: 'desc' } });
+    const parada = await ultima();
+    assert.notEqual(parada.id, entregas[0].id);
+    assert.equal(parada.status, 'PENDENTE');
+    assert.equal(parada.tentativas, 0);
+
+    await subir();
+    await ate(async () => (await ultima()).status === 'ENTREGUE');
+    assert.equal((await ultima()).tentativas, 1);
+
+    // Cai de novo com o worker conectado e volta: o reenvio manual sai pela fila.
+    derrubar();
+    await prisma.webhookEntrega.update({ where: { id: parada.id }, data: { status: 'FALHOU' } });
+    assert.equal((await call('POST', `/webhooks/entregas/${parada.id}/reenviar`)).status, 204);
+    await new Promise((resolve) => setTimeout(resolve, 6000));
+    assert.equal((await ultima()).status, 'PENDENTE');
+    await subir();
+    await ate(async () => (await ultima()).status === 'ENTREGUE');
+
+    // Cada entrega chegou uma vez; o reenvio repete o ID, e o receptor percebe.
+    assert.equal(saida.match(/RECEBIDO:/g).length, 2);
+    assert.equal(saida.match(/REPETIDO:/g).length, 1);
+    await parar(comFila);
   });
   await t.test('o último administrador ativo não sai, nem em pedidos simultâneos', async () => {
     const outro = await prisma.usuario.create({ data: {

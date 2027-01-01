@@ -83,7 +83,9 @@ movimentações de estoque).
 ## Webhooks
 
 Mudança de status de projeto e confirmação de compra geram um evento, gravado na
-mesma transação da operação. Um processo separado (`src/worker.ts`) faz os envios.
+mesma transação da operação. Um processo separado (`src/worker.ts`) faz os envios,
+distribuídos pelo RabbitMQ quando `RABBITMQ_URL` está definida. O MySQL guarda o
+estado e agenda as novas tentativas; a fila pode cair sem perder avisos.
 O administrador cadastra os destinos e acompanha as entregas em `/webhooks`.
 
 - **Corpo:** `{ id, tipo, criadoEm, dados }`, só com IDs e status.
@@ -127,5 +129,5 @@ npm run test:cov  # cobertura
 ## CI e deploy
 
 Use npm run lint:check, npm run typecheck, npm test e npm run build.
-O teste npm run test:e2e exige NODE_ENV=test, MYSQL_DATABASE=atlas_stock_ci e MYSQL_HOST=127.0.0.1, com migrations aplicadas.
+O teste npm run test:e2e exige NODE_ENV=test, MYSQL_DATABASE=atlas_stock_ci e MYSQL_HOST=127.0.0.1, com migrations aplicadas, e RABBITMQ_HOST com o usuário ci/ci-rabbit.
 Produção e configuração do pipeline: [guia CI/CD](../docs/ci-cd.md).

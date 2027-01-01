@@ -103,7 +103,17 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Integração com API compilada e MySQL real
+      # Sobe o mesmo arquivo usado na VPS. Sem porta publicada, o teste usa o IP do container.
+      - name: RabbitMQ com o compose de produção
+        working-directory: deploy
+        run: |
+          printf 'RABBITMQ_DEFAULT_USER=ci\nRABBITMQ_DEFAULT_PASS=ci-rabbit\n' > .env.rabbitmq
+          docker compose -f compose.rabbitmq.yml up -d --wait --wait-timeout 120
+          docker stats --no-stream bl_rabbitmq
+          docker exec bl_rabbitmq rabbitmqctl -q status | grep -i -A3 watermark
+          echo "RABBITMQ_HOST=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' bl_rabbitmq)" >> "$GITHUB_ENV"
+
+      - name: Integração com API compilada, MySQL e RabbitMQ reais
         run: npm run test:e2e
 
       # Os alertas não críticos permanecem visíveis para os próximos PRs.
