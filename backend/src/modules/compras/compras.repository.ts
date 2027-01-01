@@ -7,6 +7,9 @@ const compraInclude = {
   fornecedor: { select: { id: true, nomeRazaoSocial: true } },
   usuario: { select: { id: true, nome: true } },
   itens: {
+    // Confirmar e estornar travam os produtos nesta ordem: compras simultâneas com
+    // os mesmos itens esperam uma pela outra, em vez de se travarem.
+    orderBy: { produtoId: 'asc' as const },
     include: {
       produto: { select: { id: true, codigo: true, nome: true, unidadeMedida: true } },
     },
