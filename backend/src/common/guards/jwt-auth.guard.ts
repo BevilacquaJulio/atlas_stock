@@ -9,14 +9,13 @@ import { JwtService } from '@nestjs/jwt';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
-import type {
-  AuthenticatedUser,
-  JwtAccessPayload,
-} from '../types/authenticated-user';
+import { UsuariosRepository } from '../../modules/usuarios/usuarios.repository';
+import type { JwtAccessPayload } from '../types/authenticated-user';
 
 /**
  * Guard global de autenticação. Valida o Bearer access token e anexa o
- * usuário à request. Rotas com @Public() são liberadas.
+ * usuário à request. Cargo e status vêm do banco, não do token: desativar ou
+ * rebaixar alguém vale na hora. Rotas com @Public() são liberadas.
  */
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
@@ -24,6 +23,7 @@ export class JwtAuthGuard implements CanActivate {
     private readonly jwtService: JwtService,
     private readonly config: ConfigService,
     private readonly reflector: Reflector,
+    private readonly usuarios: UsuariosRepository,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -39,24 +39,29 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException('Token de acesso ausente.');
     }
 
+    let payload: JwtAccessPayload;
     try {
-      const payload = await this.jwtService.verifyAsync<JwtAccessPayload>(
-        token,
-        { secret: this.config.get<string>('JWT_ACCESS_SECRET') },
-      );
+      payload = await this.jwtService.verifyAsync<JwtAccessPayload>(token, {
+        secret: this.config.get<string>('JWT_ACCESS_SECRET'),
+      });
       // O desbloqueio do financeiro usa o mesmo segredo, mas não é login.
       if (payload.purpose) throw new UnauthorizedException();
-      const user: AuthenticatedUser = {
-        id: payload.sub,
-        nome: payload.nome,
-        email: payload.email,
-        cargo: payload.cargo,
-      };
-      request.user = user;
-      return true;
     } catch {
       throw new UnauthorizedException('Token de acesso inválido ou expirado.');
     }
+
+    // Fora do try: banco fora do ar é 500, não sessão inválida.
+    const usuario = await this.usuarios.findById(payload.sub);
+    if (!usuario?.ativo) {
+      throw new UnauthorizedException('Usuário indisponível.');
+    }
+    request.user = {
+      id: usuario.id,
+      nome: usuario.nome,
+      email: usuario.email,
+      cargo: usuario.cargo,
+    };
+    return true;
   }
 
   private extractToken(request: Request): string | undefined {

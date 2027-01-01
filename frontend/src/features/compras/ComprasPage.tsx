@@ -22,6 +22,8 @@ import {
 } from './compras.hooks';
 import { ModalFormFooter } from '../../components/ModalFormFooter';
 import { CompraForm } from './CompraForm';
+import { useAuth } from '../auth/useAuth';
+import { podePagarCompras } from '../auth/permissions';
 import {
   COMPRA_STATUS_LABEL,
   type Compra,
@@ -72,6 +74,8 @@ function CompraActions({
   onEstornarPagamento: (c: Compra) => void;
   onCancelar: (c: Compra) => void;
 }) {
+  const { user } = useAuth();
+  const podePagar = podePagarCompras(user?.cargo);
   const size = compact ? 'sm' : 'md';
   const wrap = compact
     ? 'flex flex-wrap items-center justify-end gap-1'
@@ -84,7 +88,7 @@ function CompraActions({
           Detalhes
         </Button>
       )}
-      {compra.status === 'A_PAGAR' && (
+      {compra.status === 'A_PAGAR' && podePagar && (
         <>
           <Button size={size} loading={loading} onClick={() => onPagar(compra)}>
             Pagar
@@ -104,22 +108,26 @@ function CompraActions({
           <Button size={size} loading={loading} onClick={() => onConfirmar(compra)}>
             {compact ? 'Confirmar' : 'Confirmar recebimento'}
           </Button>
-          <Button
-            variant="ghost"
-            size={size}
-            loading={loading}
-            onClick={() => onEstornarPagamento(compra)}
-          >
-            {compact ? 'Estornar' : 'Estornar pagamento'}
-          </Button>
-          <Button
-            variant="ghost"
-            size={size}
-            loading={loading}
-            onClick={() => onCancelar(compra)}
-          >
-            Cancelar
-          </Button>
+          {podePagar && (
+            <>
+              <Button
+                variant="ghost"
+                size={size}
+                loading={loading}
+                onClick={() => onEstornarPagamento(compra)}
+              >
+                {compact ? 'Estornar' : 'Estornar pagamento'}
+              </Button>
+              <Button
+                variant="ghost"
+                size={size}
+                loading={loading}
+                onClick={() => onCancelar(compra)}
+              >
+                Cancelar
+              </Button>
+            </>
+          )}
         </>
       )}
       {compra.status === 'CONFIRMADA' && (

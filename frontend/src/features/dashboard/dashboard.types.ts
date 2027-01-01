@@ -4,8 +4,9 @@ export interface DashboardContagens {
   projetosAtivos: number;
   projetosEmAndamento: number;
   comprasAPagar: number;
-  despesasAPagar: { quantidade: number; total: string | number };
-  receitasAReceber: { quantidade: number; total: string | number };
+  /** Totais: a API só envia para gerente e administrador. */
+  despesasAPagar?: { quantidade: number; total: string | number };
+  receitasAReceber?: { quantidade: number; total: string | number };
   produtosEstoqueBaixo: Array<{
     id: number;
     codigo: string;
