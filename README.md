@@ -13,7 +13,8 @@ consumo de materiais e movimentações financeiras.
 - Projetos vinculados a clientes e veículos.
 - Checklist, histórico de status e consumo de produtos ou serviços por projeto.
 - Controle de receitas e despesas.
-- Autenticação com access token, refresh token e controle de acesso por função.
+- Autenticação com access token, refresh token e permissões por cargo.
+- Gestão de usuários e webhooks assinados para outros sistemas.
 - Paginação, pesquisa, filtros e exclusão lógica de registros.
 
 ## Arquitetura
@@ -21,12 +22,14 @@ consumo de materiais e movimentações financeiras.
 O repositório é organizado como um monorepo:
 
 ```text
-g5/
-├── backend/             API NestJS, Prisma e testes
+atlas_stock/
+├── backend/             API NestJS, worker de webhooks, Prisma e testes
 ├── frontend/            Aplicação React
-├── sql/                 Scripts SQL para execução manual
-├── docker-compose.yml   Orquestração dos serviços de produção
-└── .env.example         Exemplo de configuração para Docker
+├── deploy/              Compose e scripts usados na VPS
+├── docs/                Guia de CI/CD
+├── scripts/             Apoio à CI e receptor de teste de webhooks
+├── docker-compose.yml   Alternativa de build local
+└── .env.example         Exemplo de configuração para o build local
 ```
 
 O backend segue a separação:
@@ -35,6 +38,10 @@ O backend segue a separação:
 Controller -> Service -> Repository -> Prisma -> MySQL
 ```
 
+Os avisos a outros sistemas são gravados na mesma transação da operação e
+entregues por um processo separado, com RabbitMQ opcional. Detalhes em
+[backend/README.md](backend/README.md).
+
 O frontend concentra as chamadas HTTP em um cliente Axios e utiliza TanStack
 Query para gerenciar os dados do servidor.
 
@@ -42,10 +49,11 @@ Query para gerenciar os dados do servidor.
 
 ### Backend
 
-- Node.js 22
+- Node.js 24
 - NestJS 11
 - TypeScript
 - Prisma 7 com MySQL/MariaDB
+- RabbitMQ para distribuir os webhooks
 - Zod e `nestjs-zod`
 - JWT com rotação de refresh token
 - Vitest
@@ -53,7 +61,7 @@ Query para gerenciar os dados do servidor.
 ### Frontend
 
 - React 19
-- Vite 6
+- Vite
 - TypeScript
 - React Router
 - TanStack Query
@@ -70,7 +78,7 @@ Query para gerenciar os dados do servidor.
 
 ## Requisitos para desenvolvimento
 
-- Node.js 22 ou versão compatível
+- Node.js 24 (versão do `.nvmrc`)
 - npm
 - MySQL ou MariaDB acessível
 
@@ -88,9 +96,13 @@ npm install
 Copie `backend/.env.example` para `backend/.env` e configure as credenciais do
 banco, os segredos JWT e a origem permitida pelo CORS.
 
-Crie o banco manualmente usando `sql/create_database.sql` em uma ferramenta
-como DBeaver, phpMyAdmin ou MySQL Workbench. Em seguida, gere o Prisma Client e
-aplique as migrations:
+Crie um banco vazio com o nome definido em `MYSQL_DATABASE`:
+
+```sql
+CREATE DATABASE atlas_stock CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+
+Em seguida, gere o Prisma Client e aplique as migrations:
 
 ```bash
 npm run prisma:generate
@@ -156,8 +168,13 @@ Backend:
 
 ```bash
 npm test
+npm run typecheck
+npm run lint:check
 npm run build
 ```
+
+Os testes de integração (`npm run test:e2e`) criam dados e rodam só na CI, em
+banco descartável.
 
 Frontend:
 
