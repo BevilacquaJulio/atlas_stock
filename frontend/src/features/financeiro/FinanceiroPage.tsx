@@ -1,11 +1,17 @@
 import { useState, useSyncExternalStore } from 'react';
+import { Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { getApiErrorMessage } from '../../lib/api';
 import { financeiroUnlockStore } from '../../lib/financeiro-unlock';
-import { formatBRL, formatDate, toApiDate } from '../../lib/format';
+import {
+  formatBRL,
+  formatDate,
+  toApiDate,
+  vazioParaAusente,
+} from '../../lib/format';
 import { PageHeader } from '../../components/PageHeader';
 import { ListToolbar, TableContainer } from '../../components/ListToolbar';
 import { Button } from '../../components/Button';
@@ -30,23 +36,29 @@ import {
   useReceberReceita,
   useReceitas,
 } from './financeiro.hooks';
-import type { Despesa, DespesaFormValues, Receita, ReceitaFormValues } from './financeiro.types';
+import {
+  DESPESA_STATUS_LABEL,
+  type Despesa,
+  type DespesaFormValues,
+  type Receita,
+  type ReceitaFormValues,
+} from './financeiro.types';
 
 const unlockSchema = z.object({
   senha: z.string().min(1, 'Informe a senha.'),
 });
 
-const despesaSchema = z.object({
-  descricao: z.string().trim().min(1),
-  valor: z.coerce.number().positive(),
+const receitaSchema = z.object({
+  descricao: z.string().trim().min(1, 'Informe a descrição.'),
+  valor: z.coerce.number().positive('Informe um valor maior que zero.'),
   dataVencimento: z.string().optional().transform(toApiDate),
-  categoriaDespesaId: z.coerce.number().int().positive().optional(),
 });
 
-const receitaSchema = z.object({
-  descricao: z.string().trim().min(1),
-  valor: z.coerce.number().positive(),
-  dataVencimento: z.string().optional().transform(toApiDate),
+const despesaSchema = receitaSchema.extend({
+  categoriaDespesaId: z.preprocess(
+    vazioParaAusente,
+    z.coerce.number().int().positive().optional(),
+  ),
 });
 
 export default function FinanceiroPage() {
@@ -117,6 +129,8 @@ export default function FinanceiroPage() {
     }
   };
 
+  const avisarErro = (err: unknown) => window.alert(getApiErrorMessage(err));
+
   const handleCreateDespesa = async (values: DespesaFormValues) => {
     setFormError(null);
     try {
@@ -184,8 +198,7 @@ export default function FinanceiroPage() {
     tab === 'despesas'
       ? (despesasQuery.data?.total ?? 0)
       : (receitasQuery.data?.total ?? 0);
-  const loading =
-    tab === 'despesas' ? despesasQuery.isLoading : receitasQuery.isLoading;
+  const listaQuery = tab === 'despesas' ? despesasQuery : receitasQuery;
 
   const statusOptions =
     tab === 'despesas'
@@ -286,8 +299,10 @@ export default function FinanceiroPage() {
         aria-label="Filtrar por status"
       />
 
-      {loading ? (
+      {listaQuery.isLoading ? (
         <Spinner />
+      ) : listaQuery.isError ? (
+        <Alert kind="error">{getApiErrorMessage(listaQuery.error)}</Alert>
       ) : tab === 'despesas' ? (
         despesaItems.length === 0 ? (
           <EmptyState title="Nenhum registro encontrado" />
@@ -316,18 +331,28 @@ export default function FinanceiroPage() {
                     {d.dataVencimento ? formatDate(d.dataVencimento) : '—'}
                   </td>
                   <td className="px-4 py-3 text-sm">
-                    {d.status === 'PAGO' ? 'Pago' : 'A pagar'}
+                    {DESPESA_STATUS_LABEL[d.status]}
                   </td>
                   <td className="px-4 py-3 text-right">
-                    {d.status === 'A_PAGAR' && (
-                      <Button
-                        variant="secondary"
-                        loading={pagarMut.isPending}
-                        onClick={() => pagarMut.mutate(d.id)}
-                      >
-                        Pagar
-                      </Button>
-                    )}
+                    {d.status === 'A_PAGAR' &&
+                      (d.compraId ? (
+                        <Link
+                          to="/compras"
+                          className="text-sm text-[#0a0a0a]/70 underline hover:text-[#0a0a0a]"
+                        >
+                          Pagar em Compras
+                        </Link>
+                      ) : (
+                        <Button
+                          variant="secondary"
+                          loading={pagarMut.isPending}
+                          onClick={() =>
+                            pagarMut.mutate(d.id, { onError: avisarErro })
+                          }
+                        >
+                          Pagar
+                        </Button>
+                      ))}
                   </td>
                 </tr>
               ))}
@@ -370,7 +395,9 @@ export default function FinanceiroPage() {
                       <Button
                         variant="secondary"
                         loading={receberMut.isPending}
-                        onClick={() => receberMut.mutate(r.id)}
+                        onClick={() =>
+                          receberMut.mutate(r.id, { onError: avisarErro })
+                        }
                       >
                         Receber
                       </Button>
@@ -402,12 +429,17 @@ export default function FinanceiroPage() {
           className="flex flex-col gap-4"
         >
           {formError && <Alert kind="error">{formError}</Alert>}
-          <TextField label="Descrição" {...despesaForm.register('descricao')} />
+          <TextField
+            label="Descrição"
+            error={despesaForm.formState.errors.descricao?.message}
+            {...despesaForm.register('descricao')}
+          />
           <TextField
             label="Valor (R$)"
             type="number"
             step="0.01"
             min="0"
+            error={despesaForm.formState.errors.valor?.message}
             {...despesaForm.register('valor')}
           />
           <TextField
@@ -447,12 +479,17 @@ export default function FinanceiroPage() {
           className="flex flex-col gap-4"
         >
           {formError && <Alert kind="error">{formError}</Alert>}
-          <TextField label="Descrição" {...receitaForm.register('descricao')} />
+          <TextField
+            label="Descrição"
+            error={receitaForm.formState.errors.descricao?.message}
+            {...receitaForm.register('descricao')}
+          />
           <TextField
             label="Valor (R$)"
             type="number"
             step="0.01"
             min="0"
+            error={receitaForm.formState.errors.valor?.message}
             {...receitaForm.register('valor')}
           />
           <TextField

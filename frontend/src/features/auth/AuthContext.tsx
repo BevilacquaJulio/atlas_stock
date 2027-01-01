@@ -6,14 +6,15 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { SESSION_EXPIRED_EVENT } from '../../lib/api';
+import { isSessaoRecusada, SESSION_EXPIRED_EVENT } from '../../lib/api';
 import { tokenStore } from '../../lib/token-store';
 import { financeiroUnlockStore } from '../../lib/financeiro-unlock';
 import { queryClient } from '../../app/queryClient';
 import { loginRequest, logoutRequest, restoreSession } from './auth.api';
 import type { AuthUser } from './auth.types';
 
-type Status = 'loading' | 'authenticated' | 'unauthenticated';
+/** `offline`: há sessão salva, mas a API não respondeu para confirmá-la. */
+type Status = 'loading' | 'authenticated' | 'unauthenticated' | 'offline';
 
 export interface AuthContextValue {
   user: AuthUser | null;
@@ -53,8 +54,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!active) return;
         setUser(me);
         setStatus('authenticated');
-      } catch {
+      } catch (err) {
         if (!active) return;
+        if (!isSessaoRecusada(err)) {
+          setStatus('offline');
+          return;
+        }
         clearSessionData();
         setStatus('unauthenticated');
       }

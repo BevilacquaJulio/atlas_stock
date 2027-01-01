@@ -6,13 +6,17 @@ import { SelectField } from '../../components/form/SelectField';
 import { Alert } from '../../components/feedback';
 import { listProdutos } from '../produtos/produtos.api';
 import type { MovimentacaoFormValues } from './movimentacoes.types';
+import { vazioParaAusente } from '../../lib/format';
 import { useOptionSearch } from '../../hooks/useOptionSearch';
 
 const schema = z.object({
   produtoId: z.coerce.number().int().positive('Selecione o produto.'),
   tipo: z.enum(['ENTRADA', 'SAIDA']),
   quantidade: z.coerce.number().positive('Quantidade deve ser maior que zero.'),
-  custoUnitario: z.coerce.number().min(0).optional(),
+  custoUnitario: z.preprocess(
+    vazioParaAusente,
+    z.coerce.number().min(0, 'Custo não pode ser negativo.').optional(),
+  ),
   motivo: z.string().trim().optional(),
 });
 type FormValues = z.infer<typeof schema>;

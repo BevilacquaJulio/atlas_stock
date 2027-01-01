@@ -61,8 +61,14 @@ export class ProdutosRepository {
     });
   }
 
-  countReferences(id: number) {
-    return this.prisma.movimentacao.count({ where: { produtoId: id } });
+  /** Histórico do produto: movimentações seriam apagadas junto; itens de compra travam o DELETE no banco. */
+  async countReferences(id: number) {
+    const where = { produtoId: id };
+    const [movimentacoes, itensCompra] = await Promise.all([
+      this.prisma.movimentacao.count({ where }),
+      this.prisma.compraItem.count({ where }),
+    ]);
+    return movimentacoes + itensCompra;
   }
 
   delete(id: number) {
