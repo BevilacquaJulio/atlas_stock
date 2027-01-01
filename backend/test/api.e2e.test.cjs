@@ -257,6 +257,18 @@ test('fluxo HTTP com API compilada e MySQL real', { timeout: 120000 }, async (t)
     assert.equal((await ok(operador, 'GET', `/compras/${primeira.id}`)).status, 'CONFIRMADA');
     assert.deepEqual(await saldo(b), [1, 100]);
 
+    // Estoque mínimo é de cada produto, e o painel conta todos os que chegaram a ele.
+    const baixos = async () => {
+      const { contagens } = await ok(operador, 'GET', '/dashboard');
+      return [contagens.produtosEstoqueBaixoTotal, contagens.produtosEstoqueBaixo.some((p) => p.id === a.id)];
+    };
+    const [antes, naLista] = await baixos();
+    assert.equal(naLista, false);
+    await ok(operador, 'PATCH', `/produtos/${a.id}`, { estoqueMinimo: 8 });
+    assert.deepEqual(await baixos(), [antes + 1, true]);
+    await ok(operador, 'PATCH', `/produtos/${a.id}`, { estoqueMinimo: 7.999 });
+    assert.deepEqual(await baixos(), [antes, false]);
+
     // Financeiro: senha própria, e o desbloqueio não serve para outra pessoa.
     const financeiroSenhaHash = await bcrypt.hash('senha-do-financeiro', 10);
     await prisma.configSistema.upsert({

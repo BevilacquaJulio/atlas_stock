@@ -10,6 +10,7 @@ const service = new DashboardService({
       despesasAPagar: { quantidade: 2, total: 500 },
       receitasAReceber: { quantidade: 1, total: 900 },
       produtosEstoqueBaixo: [],
+      produtosEstoqueBaixoTotal: 23,
     }),
   recentProjetos: () => Promise.resolve([]),
 } as unknown as DashboardRepository);
@@ -20,7 +21,10 @@ describe('DashboardService.getOverview', () => {
     expect(contagens.clientes).toBe(3);
     expect(contagens).not.toHaveProperty('despesasAPagar');
     expect(contagens).not.toHaveProperty('receitasAReceber');
-    expect(alertas).toEqual([]);
+    // O total é o real, não o tamanho da lista, que vem limitada.
+    expect(alertas.map((a) => a.mensagem)).toEqual([
+      '23 produto(s) com estoque baixo',
+    ]);
   });
 
   it('gerente e administrador recebem os totais', async () => {
@@ -28,7 +32,7 @@ describe('DashboardService.getOverview', () => {
       const { contagens, alertas } = await service.getOverview(cargo);
       expect(contagens.despesasAPagar?.total).toBe(500);
       expect(contagens.receitasAReceber?.total).toBe(900);
-      expect(alertas).toHaveLength(1);
+      expect(alertas).toHaveLength(2);
     }
   });
 });

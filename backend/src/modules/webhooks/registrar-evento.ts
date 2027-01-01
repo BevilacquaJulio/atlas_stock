@@ -1,6 +1,6 @@
 import type { Prisma } from '../../../generated/prisma/client';
 
-/** Só IDs e status: nome, CPF, telefone e endereço nunca saem do sistema. */
+/** Só IDs, status e quantidades: nome, CPF, telefone e endereço nunca saem do sistema. */
 interface WebhookDados {
   'projeto.status_alterado': {
     projetoId: number;
@@ -8,6 +8,11 @@ interface WebhookDados {
     statusNovo: string;
   };
   'compra.confirmada': { compraId: number };
+  'produto.estoque_baixo': {
+    produtoId: number;
+    quantidadeEstoque: number;
+    estoqueMinimo: number;
+  };
 }
 
 /**

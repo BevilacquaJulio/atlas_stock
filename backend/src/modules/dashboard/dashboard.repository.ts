@@ -6,6 +6,10 @@ export class DashboardRepository {
   constructor(private readonly prisma: PrismaService) {}
 
   async getCounts() {
+    const estoqueBaixo = {
+      ativo: true,
+      quantidadeEstoque: { lte: this.prisma.produto.fields.estoqueMinimo },
+    };
     const [
       clientes,
       produtos,
@@ -15,6 +19,7 @@ export class DashboardRepository {
       despesasAPagar,
       receitasAReceber,
       produtosEstoqueBaixo,
+      produtosEstoqueBaixoTotal,
     ] = await Promise.all([
       this.prisma.cliente.count({ where: { ativo: true } }),
       this.prisma.produto.count({ where: { ativo: true } }),
@@ -34,7 +39,7 @@ export class DashboardRepository {
         _count: true,
       }),
       this.prisma.produto.findMany({
-        where: { ativo: true, quantidadeEstoque: { lte: 5 } },
+        where: estoqueBaixo,
         take: 10,
         orderBy: { quantidadeEstoque: 'asc' },
         select: {
@@ -45,6 +50,7 @@ export class DashboardRepository {
           unidadeMedida: true,
         },
       }),
+      this.prisma.produto.count({ where: estoqueBaixo }),
     ]);
 
     return {
@@ -62,6 +68,7 @@ export class DashboardRepository {
         total: receitasAReceber._sum.valor ?? 0,
       },
       produtosEstoqueBaixo,
+      produtosEstoqueBaixoTotal,
     };
   }
 

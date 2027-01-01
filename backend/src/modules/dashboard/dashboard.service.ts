@@ -42,11 +42,11 @@ export class DashboardService {
               },
             ]
           : []),
-        ...(contagens.produtosEstoqueBaixo.length > 0
+        ...(contagens.produtosEstoqueBaixoTotal > 0
           ? [
               {
                 tipo: 'estoque',
-                mensagem: `${contagens.produtosEstoqueBaixo.length} produto(s) com estoque baixo`,
+                mensagem: `${contagens.produtosEstoqueBaixoTotal} produto(s) com estoque baixo`,
                 severidade: 'info' as const,
               },
             ]

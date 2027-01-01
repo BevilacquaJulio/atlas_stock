@@ -7,6 +7,8 @@ export interface DashboardContagens {
   /** Totais: a API só envia para gerente e administrador. */
   despesasAPagar?: { quantidade: number; total: string | number };
   receitasAReceber?: { quantidade: number; total: string | number };
+  produtosEstoqueBaixoTotal: number;
+  /** Os 10 com menos estoque. */
   produtosEstoqueBaixo: Array<{
     id: number;
     codigo: string;
