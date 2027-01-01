@@ -10,12 +10,12 @@ import { vazioParaAusente } from '../../lib/format';
 import { useOptionSearch } from '../../hooks/useOptionSearch';
 
 const schema = z.object({
-  produtoId: z.coerce.number().int().positive('Selecione o produto.'),
+  produtoId: z.coerce.number<number>().int().positive('Selecione o produto.'),
   tipo: z.enum(['ENTRADA', 'SAIDA']),
-  quantidade: z.coerce.number().positive('Quantidade deve ser maior que zero.'),
+  quantidade: z.coerce.number<number>().positive('Quantidade deve ser maior que zero.'),
   custoUnitario: z.preprocess(
     vazioParaAusente,
-    z.coerce.number().min(0, 'Custo não pode ser negativo.').optional(),
+    z.coerce.number<number>().min(0, 'Custo não pode ser negativo.').optional(),
   ),
   motivo: z.string().trim().optional(),
 });
@@ -38,7 +38,7 @@ export function MovimentacaoForm({
     register,
     handleSubmit,
     formState: { errors },
-  } = useForm<FormValues>({
+  } = useForm<z.input<typeof schema>, unknown, FormValues>({
     resolver: zodResolver(schema),
     defaultValues: { tipo: 'ENTRADA', quantidade: 1 },
   });

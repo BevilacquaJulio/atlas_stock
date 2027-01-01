@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { ZodValidationException } from 'nestjs-zod';
 import type { Request, Response } from 'express';
+import type { ZodError } from 'zod';
 
 interface ErrorEnvelope {
   error: {
@@ -49,7 +50,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
   } {
     // Erros de validação Zod (nestjs-zod) -> 422 com detalhes dos campos
     if (exception instanceof ZodValidationException) {
-      const zodError = exception.getZodError();
+      const zodError = exception.getZodError() as ZodError;
       return {
         status: HttpStatus.UNPROCESSABLE_ENTITY,
         body: {

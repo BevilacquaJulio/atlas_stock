@@ -14,15 +14,15 @@ import { toApiDate } from '../../lib/format';
 import { useOptionSearch } from '../../hooks/useOptionSearch';
 
 const itemSchema = z.object({
-  produtoId: z.coerce.number().int().positive('Selecione o produto.'),
-  quantidade: z.coerce.number().positive('Quantidade deve ser maior que zero.'),
+  produtoId: z.coerce.number<number>().int().positive('Selecione o produto.'),
+  quantidade: z.coerce.number<number>().positive('Quantidade deve ser maior que zero.'),
   valorUnitario: z.coerce
-    .number()
+    .number<number>()
     .min(0, 'Valor unitário não pode ser negativo.'),
 });
 
 const schema = z.object({
-  fornecedorId: z.coerce.number().int().positive('Selecione o fornecedor.'),
+  fornecedorId: z.coerce.number<number>().int().positive('Selecione o fornecedor.'),
   dataCompra: z.string().optional().transform(toApiDate),
   observacoes: z.string().trim().optional(),
   itens: z.array(itemSchema).min(1, 'Informe ao menos um item.'),
@@ -55,7 +55,7 @@ export function CompraForm({
     handleSubmit,
     watch,
     formState: { errors },
-  } = useForm<FormValues>({
+  } = useForm<z.input<typeof schema>, unknown, FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
       itens: [
