@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { registrarEvento } from '../webhooks/registrar-evento';
 import type { Prisma } from '../../../generated/prisma/client';
 import type {
   CreateChecklistItemInput,
@@ -117,6 +118,7 @@ export class ProjetosRepository {
     });
   }
 
+  /** `null` = outra operação mudou o status antes; nada é gravado. */
   updateStatus(
     id: number,
     data: {
@@ -125,8 +127,7 @@ export class ProjetosRepository {
         | 'AGUARDANDO'
         | 'EM_ANDAMENTO'
         | 'CONCLUIDO'
-        | 'CANCELADO'
-        | null;
+        | 'CANCELADO';
       observacao: string | null;
       usuarioId: number;
       dataInicio?: Date | null;
@@ -134,8 +135,8 @@ export class ProjetosRepository {
     },
   ) {
     return this.prisma.$transaction(async (tx) => {
-      await tx.projeto.update({
-        where: { id },
+      const { count } = await tx.projeto.updateMany({
+        where: { id, status: data.statusAnterior },
         data: {
           status: data.status,
           ...(data.dataInicio !== undefined ? { dataInicio: data.dataInicio } : {}),
@@ -144,6 +145,7 @@ export class ProjetosRepository {
             : {}),
         },
       });
+      if (count === 0) return null;
 
       await tx.projetoHistorico.create({
         data: {
@@ -153,6 +155,11 @@ export class ProjetosRepository {
           observacao: data.observacao,
           usuarioId: data.usuarioId,
         },
+      });
+      await registrarEvento(tx, 'projeto.status_alterado', {
+        projetoId: id,
+        statusAnterior: data.statusAnterior,
+        statusNovo: data.status,
       });
 
       return tx.projeto.findUniqueOrThrow({

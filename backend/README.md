@@ -80,6 +80,33 @@ movimentações de estoque).
 | 3 | Projetos + Checklist + Consumo | ✅ implementado |
 | 4 | Financeiro + Dashboard | ✅ implementado |
 
+## Webhooks
+
+Mudança de status de projeto e confirmação de compra geram um evento, gravado na
+mesma transação da operação. Um processo separado (`src/worker.ts`) faz os envios.
+O administrador cadastra os destinos e acompanha as entregas em `/webhooks`.
+
+- **Corpo:** `{ id, tipo, criadoEm, dados }`, só com IDs e status.
+- **Assinatura:** padrão [Standard Webhooks](https://www.standardwebhooks.com).
+  Cabeçalhos `webhook-id`, `webhook-timestamp` e `webhook-signature`, em que a
+  assinatura é `v1,` + HMAC-SHA256 em base64 de `id.timestamp.corpo`. A chave é o
+  que vem depois de `whsec_`, decodificado de base64.
+- **Repetições:** o mesmo evento pode chegar mais de uma vez. Quem recebe deve
+  descartar `webhook-id` já processado e recusar horário com mais de 5 minutos.
+- **Falhas:** resposta fora de 2xx, ou em mais de 5 s, gera nova tentativa em
+  1 min, 5 min, 30 min, 2 h e 12 h. Depois disso, o reenvio é manual.
+- **Destinos:** só HTTPS na porta 443 e em endereço público; redirecionamentos não
+  são seguidos. Trocar o `JWT_REFRESH_SECRET` invalida os segredos salvos: cadastre
+  os destinos de novo.
+
+Para testar localmente, com a API rodando (`npm run start:dev`):
+
+1. Em `/webhooks`, cadastre `http://127.0.0.1:4000` (aceito só fora de produção) e
+   copie o segredo.
+2. Na raiz do repositório, com a variável `WEBHOOK_SECRET` definida com o segredo,
+   rode `node scripts/receptor-webhook.mjs`.
+3. Em `backend/`, rode `npm run start:worker` e mude o status de um projeto.
+
 ## Testes
 
 ```bash

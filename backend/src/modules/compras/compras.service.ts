@@ -15,6 +15,7 @@ import type {
 } from './dto/compra.dto';
 import type { CompraStatus, Prisma } from '../../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { registrarEvento } from '../webhooks/registrar-evento';
 
 const STATUS_MUDOU =
   'O status da compra foi alterado por outra operação. Atualize e tente novamente.';
@@ -154,6 +155,8 @@ export class ComprasService {
           tx,
         );
       }
+
+      await registrarEvento(tx, 'compra.confirmada', { compraId: id });
 
       return tx.compra.findUniqueOrThrow({
         where: { id },

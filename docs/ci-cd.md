@@ -39,9 +39,9 @@ O login demo fica desativado por padrão e não recebe credenciais no build.
 ## Validações e migrations
 
 A CI roda lint sem --fix, typecheck, testes e build de ambas as aplicações.
-A API aplica as cinco migrations num MySQL descartável atlas_stock_ci e compara
+A API aplica todas as migrations num MySQL descartável atlas_stock_ci e compara
 o resultado com o schema. O e2e recusa banco diferente e verifica API compilada,
-login, proteção de rotas e persistência de categoria. Também são construídas as
+login, permissões, persistência e a entrega de um webhook pelo worker. Também são construídas as
 três imagens e verificados YAML, pinning, Bash e proteções do deploy.
 A auditoria npm bloqueia vulnerabilidades críticas de produção; os demais alertas
 continuam visíveis. Não se usa continue-on-error para esconder falhas.
@@ -130,7 +130,7 @@ arquivos de ambiente reais ao GitHub.
 .env.production contém MYSQL_*, JWT_* e CORS_ORIGIN=https://atlastock.bevilabs.com.br.
 .env.migrate contém somente MYSQL_*, preferencialmente com usuário próprio para DDL.
 .env.backup contém DB_NAME, DB_USER e DB_PASSWORD do database realmente existente.
-A CA do mysql_shared fica em secrets/mysql-ca.pem, montada em API e migrator.
+A CA do mysql_shared fica em secrets/mysql-ca.pem, montada em API, worker e migrator.
 Ela é um certificado público e precisa ser legível pelo UID 1000 dos containers
 (por exemplo, modo 644).
 O usuário de backup precisa das permissões de mysqldump para rotinas e triggers.
@@ -139,6 +139,12 @@ O backup fica na própria VPS; mantenha cópia externa para recuperar perda do s
 A chave CI não envia Compose, scripts ou ambientes. Alterações futuras nesses
 arquivos são sincronizadas manualmente antes do merge, com compatibilidade com
 a versão em execução. Este pipeline não modifica o toolbox.
+
+O serviço worker usa a imagem da API e só existe nela a partir da versão com
+webhooks. Publique essa versão primeiro; depois copie o compose novo e rode
+Actions → CD → Run workflow, que sobe o worker. Com o compose antigo, os avisos
+ficam pendentes no banco, sem se perder. Para voltar a uma versão anterior aos
+webhooks, retire o worker do compose antes: aquela imagem não tem o arquivo dele.
 
 Mudou deploy/deploy.sh? Reinstale o executor e confirme que os hashes são iguais:
 

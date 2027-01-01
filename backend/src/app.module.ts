@@ -23,6 +23,7 @@ import { ComprasModule } from './modules/compras/compras.module';
 import { ProjetosModule } from './modules/projetos/projetos.module';
 import { FinanceiroModule } from './modules/financeiro/financeiro.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
+import { WebhooksModule } from './modules/webhooks/webhooks.module';
 import { FinanceiroUnlockGuard } from './common/guards/financeiro-unlock.guard';
 import { LOG_REDACT_PATHS } from './config/log-redact';
 
@@ -64,6 +65,7 @@ import { LOG_REDACT_PATHS } from './config/log-redact';
     ProjetosModule,
     FinanceiroModule,
     DashboardModule,
+    WebhooksModule,
   ],
   providers: [
     { provide: APP_PIPE, useClass: ZodValidationPipe },

@@ -62,7 +62,7 @@ after(async () => {
   await prisma.$disconnect();
 });
 
-test('fluxo HTTP com API compilada e MySQL real', { timeout: 30000 }, async (t) => {
+test('fluxo HTTP com API compilada e MySQL real', { timeout: 60000 }, async (t) => {
   await t.test('health público e banco pronto', async () => {
     assert.equal((await request('/health')).status, 200);
     const response = await request('/health/ready');
@@ -157,6 +157,84 @@ test('fluxo HTTP com API compilada e MySQL real', { timeout: 30000 }, async (t) 
     assert.equal((await call('PATCH', `/usuarios/${id}`, admin, { ativo: false })).status, 200);
     assert.equal((await call('GET', '/auth/me', sessao.accessToken)).status, 401);
     assert.equal((await login('outra-senha-longa')).status, 401);
+  });
+  await t.test('mudança de status vira um webhook assinado, sem duplicar nem se perder', async (t) => {
+    const call = (method, route, body) => request(route, {
+      method, body: JSON.stringify(body), headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    const ate = async (condicao) => {
+      for (let i = 0; i < 100; i++) {
+        const valor = await condicao();
+        if (valor) return valor;
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+      throw new Error(`Condição não atingida. Saída: ${saida}`);
+    };
+    const raiz = path.resolve(__dirname, '..', '..');
+    let saida = '';
+    const iniciar = (args, env) => {
+      const filho = spawn(process.execPath, args, { cwd: raiz, env: { ...process.env, ...env } });
+      for (const stream of [filho.stdout, filho.stderr]) {
+        stream.on('data', (data) => { saida += data.toString(); });
+      }
+      t.after(() => filho.kill('SIGKILL'));
+      return filho;
+    };
+
+    assert.equal((await call('POST', '/webhooks/destinos', { url: 'https://10.0.0.1' })).status, 400);
+    const criado = await call('POST', '/webhooks/destinos', { url: 'http://127.0.0.1:3199/' });
+    assert.equal(criado.status, 201);
+    const { id: destinoId, segredo } = await criado.json();
+    const lista = await request('/webhooks/destinos', { headers: { Authorization: `Bearer ${accessToken}` } });
+    assert.doesNotMatch(await lista.text(), /segredo|whsec_/i);
+
+    const cliente = await prisma.cliente.create({
+      data: {
+        nomeCompleto: marker, cpfCnpj: '00000000000',
+        veiculos: { create: { placa: 'CI00000', marca: 'CI', modelo: 'CI' } },
+      },
+      include: { veiculos: true },
+    });
+    const projeto = await prisma.projeto.create({
+      data: { clienteId: cliente.id, veiculoId: cliente.veiculos[0].id, usuarioId: userId },
+    });
+    t.after(async () => {
+      await prisma.webhookEntrega.deleteMany({ where: { destinoId } });
+      await prisma.webhookEvento.deleteMany({ where: { entregas: { none: {} } } });
+      await prisma.webhookDestino.delete({ where: { id: destinoId } });
+      await prisma.projeto.delete({ where: { id: projeto.id } });
+      await prisma.cliente.delete({ where: { id: cliente.id } });
+    });
+
+    const mudar = () => call('PATCH', `/projetos/${projeto.id}/status`, { status: 'EM_ANDAMENTO' });
+    const respostas = await Promise.all([mudar(), mudar()]);
+    assert.deepEqual(respostas.map((r) => r.status).sort(), [200, 400]);
+    const entregas = await prisma.webhookEntrega.findMany({ where: { destinoId } });
+    assert.equal(entregas.length, 1);
+    const where = { id: entregas[0].id };
+    const entrega = () => prisma.webhookEntrega.findUnique({ where });
+
+    // Destino fora do ar: fica para depois.
+    const worker = iniciar(['backend/dist/src/worker.js']);
+    await ate(async () => (await entrega()).erro);
+    const adiada = await entrega();
+    assert.equal(adiada.status, 'PENDENTE');
+    assert.equal(adiada.tentativas, 1);
+    assert.ok(adiada.proximaTentativaEm > new Date(Date.now() + 30_000));
+
+    // Voltou: recebe, com assinatura válida e sem dado pessoal.
+    iniciar(['scripts/receptor-webhook.mjs', '3199'], { WEBHOOK_SECRET: segredo });
+    await ate(() => saida.includes('Receptor em'));
+    await prisma.webhookEntrega.update({ where, data: { proximaTentativaEm: new Date() } });
+    await ate(async () => (await entrega()).status === 'ENTREGUE');
+    assert.match(saida, /RECEBIDO: .*projeto\.status_alterado/);
+    assert.ok(saida.includes(`"projetoId":${projeto.id}`));
+    assert.doesNotMatch(saida, /RECUSADO/);
+    assert.ok(!saida.includes(marker));
+
+    const parou = new Promise((resolve) => worker.once('exit', resolve));
+    worker.kill('SIGTERM');
+    assert.equal(await parou, 0);
   });
   await t.test('o último administrador ativo não sai, nem em pedidos simultâneos', async () => {
     const outro = await prisma.usuario.create({ data: {
