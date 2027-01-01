@@ -102,7 +102,7 @@ credencial de leitura. A criação de pacotes não garante visibilidade pública
 
 ## Preparar a VPS antes do merge
 
-MySQL e Traefik já existem e os containers da aplicação foram removidos. Não
+MySQL e Traefik já existem e são compartilhados com outros apps. Não
 recrie ou apague a infraestrutura nem os volumes do banco. Confirme as redes
 mysql_shared e traefik, o banco existente e o DNS dos dois domínios.
 
@@ -120,7 +120,10 @@ Copie manualmente os arquivos deste PR, usando seu acesso administrativo:
 
 A pasta do projeto é /home/juliobevi/htdocs/bevilabs/bl_atlas_stock.
 O usuário deploy precisa atravessar os diretórios pais e ler esses arquivos.
-Crie também secrets/ e backups/. Configure o dono deploy e modo 600 nos ambientes.
+Crie também secrets/ e backups/. Crie os ambientes sem sudo, com o usuário
+administrador, em modo 660: o deploy lê por ACL, e o modo 600 anula essa ACL.
+A exceção é o .env, que o executor regrava como deploy:deploy 600 a cada deploy.
+Use quebra de linha LF; CRLF vindo do Windows corrompe os valores.
 Preserve valores existentes; exemplos não são segredos válidos. Nunca envie
 arquivos de ambiente reais ao GitHub.
 
@@ -129,13 +132,20 @@ arquivos de ambiente reais ao GitHub.
 .env.backup contém DB_NAME, DB_USER e DB_PASSWORD do database realmente existente.
 A CA do mysql_shared fica em secrets/mysql-ca.pem, montada em API e migrator.
 Ela é um certificado público e precisa ser legível pelo UID 1000 dos containers
-(por exemplo, modo 644); as credenciais dos ambientes permanecem em modo 600.
+(por exemplo, modo 644).
 O usuário de backup precisa das permissões de mysqldump para rotinas e triggers.
 O backup fica na própria VPS; mantenha cópia externa para recuperar perda do servidor.
 
 A chave CI não envia Compose, scripts ou ambientes. Alterações futuras nesses
 arquivos são sincronizadas manualmente antes do merge, com compatibilidade com
 a versão em execução. Este pipeline não modifica o toolbox.
+
+Mudou deploy/deploy.sh? Reinstale o executor e confirme que os hashes são iguais:
+
+```bash
+sha256sum deploy/deploy.sh                                # no repositório
+sudo sha256sum /home/deploy/bin/deploy-atlas-stock.sh     # na VPS
+```
 
 ## Primeiro deploy e operação
 
