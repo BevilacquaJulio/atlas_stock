@@ -11,6 +11,7 @@ import type { EntregaPendente } from './webhooks.repository';
 
 const FILA = 'webhooks.entregas';
 const FILA_FALHAS = 'webhooks.entregas.falhas';
+const CONFIRMACAO_MS = 10_000;
 
 /**
  * Distribui as entregas pelo RabbitMQ. O MySQL continua dono do estado: se a
@@ -21,6 +22,7 @@ export class FilaService implements OnModuleDestroy {
   private readonly logger = new Logger(FilaService.name);
   private conexao: ChannelModel | null = null;
   private canal: ConfirmChannel | null = null;
+  private bloqueado = false;
 
   constructor(
     private readonly entregas: EntregasService,
@@ -30,17 +32,34 @@ export class FilaService implements OnModuleDestroy {
   /** Chamado a cada ciclo do worker, mesmo sem entregas: é o que reconecta. */
   async publicar(pendentes: EntregaPendente[]): Promise<void> {
     const canal = this.canal ?? (await this.conectar());
+    if (this.bloqueado) throw new Error('RabbitMQ sem memória ou disco.');
     for (const { id, tentativas } of pendentes) {
       canal.sendToQueue(FILA, Buffer.from(JSON.stringify({ id, tentativas })), {
         persistent: true,
       });
     }
-    await canal.waitForConfirms();
+    await this.confirmar(canal);
     await this.entregas.adiar(pendentes);
   }
 
   async onModuleDestroy(): Promise<void> {
     await this.conexao?.close().catch(() => undefined);
+  }
+
+  /** Sem memória ou disco, o RabbitMQ não cai nem confirma: sem limite, o worker pararia aqui. */
+  private async confirmar(canal: ConfirmChannel): Promise<void> {
+    let limite: NodeJS.Timeout | undefined;
+    const estouro = new Promise<never>((_, reject) => {
+      limite = setTimeout(
+        () => reject(new Error('RabbitMQ não confirmou a tempo.')),
+        CONFIRMACAO_MS,
+      );
+    });
+    try {
+      await Promise.race([canal.waitForConfirms(), estouro]);
+    } finally {
+      clearTimeout(limite);
+    }
   }
 
   private async conectar(): Promise<ConfirmChannel> {
@@ -54,6 +73,9 @@ export class FilaService implements OnModuleDestroy {
       this.conexao = null;
       this.canal = null;
     });
+    this.bloqueado = false;
+    conexao.on('blocked', () => (this.bloqueado = true));
+    conexao.on('unblocked', () => (this.bloqueado = false));
     this.conexao = conexao;
 
     const canal = await conexao.createConfirmChannel();
