@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
+  BadRequestException,
   ConflictException,
   NotFoundException,
   UnauthorizedException,
@@ -79,5 +80,21 @@ describe('FinanceiroService', () => {
     await expect(
       service.createCategoriaDespesa({ nome: 'Operacional', ativo: true }),
     ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('paga despesa avulsa em aberto', async () => {
+    repo.findDespesaById.mockResolvedValue({ id: 1, status: 'A_PAGAR', compraId: null });
+    await service.pagarDespesa(1);
+    expect(repo.pagarDespesa).toHaveBeenCalledWith(1, expect.any(Date));
+  });
+
+  it.each([
+    ['de compra, que deixaria a compra em aberto', { status: 'A_PAGAR', compraId: 9 }],
+    ['cancelada', { status: 'CANCELADA', compraId: null }],
+    ['já paga', { status: 'PAGO', compraId: null }],
+  ])('não paga despesa %s', async (_caso, despesa) => {
+    repo.findDespesaById.mockResolvedValue({ id: 1, ...despesa });
+    await expect(service.pagarDespesa(1)).rejects.toBeInstanceOf(BadRequestException);
+    expect(repo.pagarDespesa).not.toHaveBeenCalled();
   });
 });
