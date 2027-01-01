@@ -138,6 +138,14 @@ Ela é um certificado público e precisa ser legível pelo UID 1000 dos containe
 O usuário de backup precisa das permissões de mysqldump para rotinas e triggers.
 O backup fica na própria VPS; mantenha cópia externa para recuperar perda do servidor.
 
+Para provar que um backup restaura, copie deploy/ensaiar-restauracao.sh para a VPS e rode:
+
+    sudo bash ensaiar-restauracao.sh <pasta do projeto>/backups/<arquivo>.sql.gz
+
+Ele usa um MySQL descartável e sem rede, mostra a contagem de linhas e apaga tudo no
+fim. Para a cópia externa, libere um arquivo para o seu usuário, baixe com scp e apague
+a cópia temporária da VPS. O arquivo tem dados pessoais: guarde em disco criptografado.
+
 A chave CI não envia Compose, scripts ou ambientes. Alterações futuras nesses
 arquivos são sincronizadas manualmente antes do merge, com compatibilidade com
 a versão em execução. Este pipeline não modifica o toolbox.
