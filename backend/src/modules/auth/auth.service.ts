@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
@@ -19,6 +20,15 @@ export type LoginResult = TokenPair & { user: AuthenticatedUser };
 
 type ExpiresIn = JwtSignOptions['expiresIn'];
 
+/** Repetição logo após a troca é resposta perdida ou outra aba, não roubo. */
+const TOLERANCIA_REUSO_MS = 60_000;
+
+/** Hash sem dono, com o custo dos reais: o login leva o mesmo tempo sem cadastro. */
+const HASH_SEM_USUARIO = bcrypt.hashSync('sem usuário', 10);
+
+const sha256 = (value: string) =>
+  createHash('sha256').update(value).digest('hex');
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -30,11 +40,8 @@ export class AuthService {
 
   async login(email: string, senha: string): Promise<LoginResult> {
     const usuario = await this.usuarios.findByEmailWithSenha(email);
-    if (!usuario || !usuario.ativo) {
-      throw new UnauthorizedException('Credenciais inválidas.');
-    }
-    const ok = await bcrypt.compare(senha, usuario.senha);
-    if (!ok) {
+    const ok = await bcrypt.compare(senha, usuario?.senha ?? HASH_SEM_USUARIO);
+    if (!usuario || !usuario.ativo || !ok) {
       throw new UnauthorizedException('Credenciais inválidas.');
     }
 
@@ -60,12 +67,21 @@ export class AuthService {
 
     const stored = await this.refreshTokens.findById(payload.tokenId);
     if (!stored || stored.revokedAt || stored.expiresAt < new Date()) {
+      if (
+        stored?.revokedAt &&
+        Date.now() - stored.revokedAt.getTime() > TOLERANCIA_REUSO_MS
+      ) {
+        await this.refreshTokens.revokeAllForUser(stored.usuarioId);
+      }
       throw new UnauthorizedException('Sessão expirada. Faça login novamente.');
     }
 
-    const matches = await bcrypt.compare(refreshToken, stored.tokenHash);
+    // shortcut: aceita o hash bcrypt das sessões abertas antes do SHA-256,
+    // remover o ramo depois de JWT_REFRESH_EXPIRES_IN (7 dias) do deploy.
+    const matches = stored.tokenHash.startsWith('$2')
+      ? await bcrypt.compare(refreshToken, stored.tokenHash)
+      : sha256(refreshToken) === stored.tokenHash;
     if (!matches) {
-      // Possível reuso de token — revoga todas as sessões do usuário.
       await this.refreshTokens.revokeAllForUser(stored.usuarioId);
       throw new UnauthorizedException('Refresh token inválido.');
     }
@@ -124,7 +140,7 @@ export class AuthService {
       secret: this.config.get<string>('JWT_REFRESH_SECRET'),
       expiresIn: refreshTtl as ExpiresIn,
     });
-    await this.refreshTokens.setHash(row.id, await bcrypt.hash(refreshToken, 10));
+    await this.refreshTokens.setHash(row.id, sha256(refreshToken));
 
     return { accessToken, refreshToken };
   }

@@ -177,8 +177,26 @@ jobs:
           context: ${{ matrix.context }}
           target: ${{ matrix.target }}
           push: false
+          load: ${{ matrix.image == 'web' }}
+          tags: atlas-${{ matrix.image }}:ci
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+      - name: Cabeçalhos do site no Nginx real
+        if: matrix.image == 'web'
+        run: |
+          docker run -d --name web -p 8080:8080 atlas-web:ci
+          asset="$(docker exec web sh -c 'ls /usr/share/nginx/html/assets/*.js | head -1 | xargs basename')"
+          check() {
+            headers="$(curl -sSI --retry 10 --retry-delay 1 --retry-all-errors "http://127.0.0.1:8080$1")"
+            for expected in "${@:2}" 'content-security-policy: ' 'strict-transport-security: ' 'x-content-type-options: nosniff'; do
+              grep -qi "$expected" <<< "$headers" || { echo "::error::$1 sem '$expected'"; echo "$headers"; exit 1; }
+            done
+          }
+          check / ' 200' 'cache-control: no-cache'
+          check /projetos/1 ' 200' 'cache-control: no-cache'
+          check "/assets/$asset" ' 200' 'immutable' 'max-age=31536000'
+          check /assets/nao-existe.js ' 404'
 
   workflows:
     name: workflows

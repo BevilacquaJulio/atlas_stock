@@ -44,6 +44,8 @@ export class JwtAuthGuard implements CanActivate {
         token,
         { secret: this.config.get<string>('JWT_ACCESS_SECRET') },
       );
+      // O desbloqueio do financeiro usa o mesmo segredo, mas não é login.
+      if (payload.purpose) throw new UnauthorizedException();
       const user: AuthenticatedUser = {
         id: payload.sub,
         nome: payload.nome,

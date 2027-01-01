@@ -14,6 +14,8 @@ export interface JwtAccessPayload {
   email: string;
   cargo: Cargo;
   nome: string;
+  /** Presente só em tokens de uso específico, que não autenticam a API. */
+  purpose?: string;
 }
 
 /** Claims do JWT (refresh token). */

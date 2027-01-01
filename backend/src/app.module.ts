@@ -40,12 +40,15 @@ import { LOG_REDACT_PATHS } from './config/log-redact';
         redact: LOG_REDACT_PATHS,
       },
     }),
-    ThrottlerModule.forRoot([
-      {
-        ttl: Number(process.env.THROTTLE_TTL ?? 60) * 1000,
-        limit: Number(process.env.THROTTLE_LIMIT ?? 120),
-      },
-    ]),
+    ThrottlerModule.forRoot({
+      throttlers: [
+        {
+          ttl: Number(process.env.THROTTLE_TTL ?? 60) * 1000,
+          limit: Number(process.env.THROTTLE_LIMIT ?? 120),
+        },
+      ],
+      errorMessage: 'Muitas tentativas. Aguarde um minuto e tente novamente.',
+    }),
     PrismaModule,
     AuthModule,
     HealthModule,
