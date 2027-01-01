@@ -1,0 +1,46 @@
+# RabbitMQ dos webhooks. Projeto separado do Atlas de propósito: o deploy.sh espera
+# todos os serviços do compose do Atlas, e uma falha aqui reprovaria o deploy da API.
+#
+# Copiado MANUALMENTE para /home/juliobevi/htdocs/bevilabs/bl_rabbitmq/compose.yml, com
+# .env.rabbitmq ao lado (chmod 600): RABBITMQ_DEFAULT_USER e RABBITMQ_DEFAULT_PASS.
+# Sem porta publicada: só quem entra na rede bl_rabbitmq alcança.
+
+name: bl_rabbitmq
+
+services:
+  rabbitmq:
+    image: rabbitmq:4.4.2-alpine
+    container_name: bl_rabbitmq
+    # O nome do nó faz parte do caminho dos dados: mudar aqui perde as filas.
+    hostname: bl_rabbitmq
+    restart: unless-stopped
+    env_file: .env.rabbitmq
+    environment:
+      # Pausa quem publica antes de o container bater no mem_limit.
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: -rabbit vm_memory_high_watermark {absolute,201326592}
+    volumes:
+      - dados:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 30s
+      timeout: 15s
+      retries: 5
+      start_period: 60s
+      start_interval: 5s
+    networks:
+      - rabbitmq
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    mem_limit: 384m
+    cpus: 0.5
+
+networks:
+  rabbitmq:
+    name: bl_rabbitmq
+    internal: true
+
+volumes:
+  dados:

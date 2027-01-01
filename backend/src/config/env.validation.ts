@@ -20,6 +20,9 @@ export const envSchema = z.object({
   MYSQL_SSL_REJECT_UNAUTHORIZED: z.enum(['true', 'false']).default('true'),
   MYSQL_SSL_CA_PATH: z.string().optional(),
 
+  // Opcional: sem ela, o worker entrega os webhooks sem passar pelo RabbitMQ
+  RABBITMQ_URL: z.string().optional(),
+
   // JWT — segredos distintos para access e refresh
   JWT_ACCESS_SECRET: z.string().min(16),
   JWT_ACCESS_EXPIRES_IN: z.string().default('15m'),

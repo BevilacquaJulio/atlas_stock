@@ -13,7 +13,7 @@ const AGORA = new Date('2027-01-01T12:00:00Z');
 
 describe('EntregasService', () => {
   const repo = {
-    findPendentes: vi.fn(),
+    findEntrega: vi.fn(),
     reservar: vi.fn(),
     concluir: vi.fn(),
   };
@@ -22,23 +22,19 @@ describe('EntregasService', () => {
     { getOrThrow: () => MESTRE } as unknown as ConfigService,
   );
   const processar = async (tentativas = 0) => {
-    repo.findPendentes.mockResolvedValue([
-      {
-        id: 9,
-        tentativas,
-        evento: {
-          id: 'evt-1',
-          tipo: 'compra.confirmada',
-          dados: { compraId: 3 },
-          createdAt: AGORA,
-        },
-        destino: {
-          url: 'https://exemplo.com',
-          segredoCifrado: cifrar(SEGREDO, MESTRE),
-        },
+    repo.findEntrega.mockResolvedValue({
+      evento: {
+        id: 'evt-1',
+        tipo: 'compra.confirmada',
+        dados: { compraId: 3 },
+        createdAt: AGORA,
       },
-    ]);
-    await service.processarPendentes();
+      destino: {
+        url: 'https://exemplo.com',
+        segredoCifrado: cifrar(SEGREDO, MESTRE),
+      },
+    });
+    await service.entregar({ id: 9, tentativas });
   };
 
   beforeEach(() => {
