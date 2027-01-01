@@ -4,7 +4,12 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { getApiErrorMessage } from '../../lib/api';
-import { formatBRL, formatDate, formatQuantidade } from '../../lib/format';
+import {
+  formatBRL,
+  formatDate,
+  formatQuantidade,
+  vazioParaAusente,
+} from '../../lib/format';
 import { PageHeader } from '../../components/PageHeader';
 import { TableContainer } from '../../components/ListToolbar';
 import { Button } from '../../components/Button';
@@ -56,21 +61,31 @@ const checklistSchema = z.object({
 const consumoSchema = z
   .object({
     tipo: z.enum(['PRODUTO', 'SERVICO']),
-    produtoId: z.coerce.number().int().positive().optional(),
+    produtoId: z.preprocess(
+      vazioParaAusente,
+      z.coerce.number().int().positive().optional(),
+    ),
     descricao: z.string().trim().optional(),
     quantidade: z.coerce.number().positive(),
     valorUnitario: z.coerce.number().min(0),
   })
-  .refine(
-    (d) =>
-      d.tipo === 'SERVICO'
-        ? !!d.descricao?.trim()
-        : d.produtoId != null && d.produtoId > 0,
-    {
-      message: 'Preencha produto ou descrição conforme o tipo.',
-      path: ['produtoId'],
-    },
-  );
+  .superRefine((d, ctx) => {
+    // O erro vai para o campo visível: o outro não está na tela.
+    if (d.tipo === 'SERVICO' && !d.descricao) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Informe a descrição do serviço.',
+        path: ['descricao'],
+      });
+    }
+    if (d.tipo === 'PRODUTO' && !d.produtoId) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Selecione o produto.',
+        path: ['produtoId'],
+      });
+    }
+  });
 
 export default function ProjetoDetalhesPage() {
   const { id } = useParams();

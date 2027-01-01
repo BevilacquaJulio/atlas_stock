@@ -1,5 +1,11 @@
-export type DespesaStatus = 'A_PAGAR' | 'PAGO';
+export type DespesaStatus = 'A_PAGAR' | 'PAGO' | 'CANCELADA';
 export type ReceitaStatus = 'A_RECEBER' | 'RECEBIDO';
+
+export const DESPESA_STATUS_LABEL: Record<DespesaStatus, string> = {
+  A_PAGAR: 'A pagar',
+  PAGO: 'Pago',
+  CANCELADA: 'Cancelada',
+};
 
 export interface CategoriaDespesa {
   id: number;

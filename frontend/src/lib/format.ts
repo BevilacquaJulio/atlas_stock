@@ -30,3 +30,11 @@ export function formatDate(value: string): string {
 export function toApiDate(value?: string): string | undefined {
   return value ? `${value}T12:00:00` : undefined;
 }
+
+/**
+ * Campo opcional em branco vira ausente. Usar com `z.preprocess` antes de
+ * `z.coerce.number()`, que converteria '' em 0.
+ */
+export function vazioParaAusente(value: unknown): unknown {
+  return value === '' ? undefined : value;
+}

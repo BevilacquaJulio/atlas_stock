@@ -102,8 +102,13 @@ export class FinanceiroService {
 
   async pagarDespesa(id: number, dataPagamento?: Date) {
     const despesa = await this.findDespesa(id);
-    if (despesa.status === 'PAGO') {
-      throw new BadRequestException('Despesa já está paga.');
+    if (despesa.compraId) {
+      throw new BadRequestException(
+        'Despesa gerada por compra deve ser paga na tela de Compras.',
+      );
+    }
+    if (despesa.status !== 'A_PAGAR') {
+      throw new BadRequestException('Somente despesas a pagar podem ser pagas.');
     }
     return this.repo.pagarDespesa(id, dataPagamento ?? new Date());
   }
